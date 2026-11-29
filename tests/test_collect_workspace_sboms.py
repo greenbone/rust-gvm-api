@@ -62,7 +62,36 @@ class CollectWorkspaceSbomsTests(unittest.TestCase):
             ),
             self.assertRaisesRegex(ValueError, "expected one XML SBOM"),
         ):
-            collect(self.root / "collected", ("json", "xml"))
+            collect(
+                self.root / "collected",
+                ("json", "xml"),
+                remove_sources=True,
+            )
+
+        self.assertTrue((self.package_dir / "gateway.cdx.json").is_file())
+        self.assertFalse((self.root / "collected").exists())
+
+    def test_shared_contract_can_move_generated_documents_out_of_source_tree(self) -> None:
+        # Real generation writes beside Cargo.toml; moving the complete pair
+        # prevents local policy runs from leaving untracked release evidence.
+        for document_format in ("json", "xml"):
+            (self.package_dir / f"gateway.cdx.{document_format}").write_text(
+                document_format,
+                encoding="utf-8",
+            )
+        with (
+            patch("scripts.collect_workspace_sboms.ROOT", self.root),
+            patch(
+                "scripts.collect_workspace_sboms.validated_inventory",
+                return_value=(self.package,),
+            ),
+        ):
+            collect(self.root / "collected", ("json", "xml"), remove_sources=True)
+
+        self.assertFalse((self.package_dir / "gateway.cdx.json").exists())
+        self.assertFalse((self.package_dir / "gateway.cdx.xml").exists())
+        self.assertTrue((self.root / "collected" / "gateway.cdx.json").is_file())
+        self.assertTrue((self.root / "collected" / "gateway.cdx.xml").is_file())
 
 
 if __name__ == "__main__":

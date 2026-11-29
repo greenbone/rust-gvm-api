@@ -51,20 +51,37 @@ For a dependency update:
 
 ## SBOM policy
 
-Security installs the pinned `cargo-cyclonedx` release, verifies `Cargo.lock`
-through `cargo metadata --locked --all-features`, and generates CycloneDX 1.5
-JSON for every member of `supply-chain/workspace-packages.toml`.
-`collect_workspace_sboms.py` fails unless exactly one generated document exists
-for every inventoried package. `sbom_postprocess.py` adds deterministic document
-licensing, build-lifecycle, supplier, repository, and completeness metadata;
-`check_sbom_quality.py` fails if the machine-readable `sbomqs` result is absent,
-malformed, or below 8.3 for any file. The generated SBOMs and score report are
-uploaded as workflow evidence.
+Security and tagged releases both call `scripts/generate-sboms.sh`; workflow
+policy tests reject either lane reimplementing or bypassing that command
+contract. The script verifies `Cargo.lock` through
+`cargo metadata --locked --all-features`, then uses pinned `cargo-cyclonedx`
+0.5.10 to generate CycloneDX 1.6 JSON and XML for every member of
+`supply-chain/workspace-packages.toml`. `collect_workspace_sboms.py` fails unless
+exactly one document of each format exists for every inventoried package. The
+checksum-pinned CycloneDX CLI validates every post-processed JSON and
+generator-native XML document against the 1.6 schemas.
 
-When updating `cargo-cyclonedx` or `sbomqs`, review release notes, update the
-pinned version in Security (and the matching release-workflow pin for
-`cargo-cyclonedx`), run the helper unit tests, generate the complete workspace
-SBOM set, and confirm every score remains at least 8.3.
+License conclusions are opt-in and occur only after pinned `cargo-deny` 0.20.2
+successfully checks `deny.toml` in the same script. A sole, simple Cargo SPDX
+identifier in `[licenses].allow` becomes matching declared and concluded
+license objects. Composite expressions, `LicenseRef` or custom values,
+malformed or disallowed entries, non-Cargo components, and existing conclusions
+remain untouched. Exact unqualified `pkg:cargo/name@version` PURLs receive a
+URL-encoded crates.io distribution reference; qualified, fragmented, local,
+and non-Cargo PURLs do not.
+
+The transform also adds deterministic document licensing, build lifecycle,
+supplier, and repository metadata. It deliberately does not synthesize CPEs,
+CycloneDX signatures, or completeness claims. XML remains generator-native.
+Pinned `sbomqs` 2.1.4 scores the exact transformed JSON files, and
+`check_sbom_quality.py` fails if its machine-readable report is absent,
+malformed, incomplete, or below 8.3 for any file. Security uploads both formats
+and the report as workflow evidence.
+
+When updating any SBOM tool, review its release notes and atomically update the
+matching pins in Security and release publication. Run the helper and workflow
+policy tests, generate all seven JSON/XML pairs, validate both formats, and
+confirm every JSON score remains at least 8.3.
 
 ## First-party unsafe-code policy
 
@@ -88,6 +105,7 @@ Run the deterministic helper suite with:
 python3 -B -m unittest \
   tests.test_sbom_postprocess \
   tests.test_sbom_quality \
+  tests.test_verify_sbom_release \
   tests.test_workspace_security \
   tests.test_security_workflow -q
 cargo vet --locked

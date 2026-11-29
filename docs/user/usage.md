@@ -3,8 +3,24 @@
 ## Release artifacts
 
 Current releases publish Debian packages, Arch Linux packages, an OCI image
-archive, and this user documentation package with the matching OpenAPI
-specification.
+archive, this user documentation package with the matching OpenAPI
+specification, and `rust-gvm-api-sbom.tar.gz` with its `.sha256` checksum. The
+SBOM archive contains CycloneDX 1.6 JSON and XML for all seven workspace
+packages plus a machine-readable `sbomqs-results.json`; every JSON score is at
+least 8.3 under sbomqs 2.1.4.
+
+Verify the checksum with `sha256sum --check rust-gvm-api-sbom.tar.gz.sha256`.
+Maintainers and source users can additionally run this from a matching checkout:
+
+```bash
+python3 -B scripts/verify_sbom_release.py \
+  rust-gvm-api-sbom.tar.gz \
+  rust-gvm-api-sbom.tar.gz.sha256
+```
+
+The archive does not claim dependency completeness, synthesize CPEs, or contain
+embedded CycloneDX signatures or external attestations; the separate checksum
+is not an embedded signature.
 
 Choose the package or container form that matches your environment.
 

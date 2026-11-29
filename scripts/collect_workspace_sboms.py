@@ -17,10 +17,13 @@ except ModuleNotFoundError:  # Direct script execution adds scripts/ to sys.path
 SUPPORTED_FORMATS = ("json", "xml")
 
 
-def collect(destination: Path, formats: tuple[str, ...] = ("json",)) -> list[Path]:
+def collect(
+    destination: Path,
+    formats: tuple[str, ...] = ("json",),
+    remove_sources: bool = False,
+) -> list[Path]:
     destination = destination.resolve()
-    destination.mkdir(parents=True, exist_ok=True)
-    collected = []
+    sources: list[Path] = []
     for package in validated_inventory():
         package_dir = (ROOT / package.manifest).parent
         for document_format in formats:
@@ -30,9 +33,17 @@ def collect(destination: Path, formats: tuple[str, ...] = ("json",)) -> list[Pat
                     f"expected one {document_format.upper()} SBOM for {package.name} "
                     f"beside {package.manifest}"
                 )
-            target = destination / source.name
+            sources.append(source)
+
+    destination.mkdir(parents=True, exist_ok=True)
+    collected = []
+    for source in sources:
+        target = destination / source.name
+        if remove_sources:
+            shutil.move(source, target)
+        else:
             shutil.copyfile(source, target)
-            collected.append(target)
+        collected.append(target)
     return collected
 
 
@@ -45,11 +56,16 @@ def main(argv: list[str]) -> int:
         dest="formats",
         help="document format to collect; repeat for multiple formats (default: json)",
     )
+    parser.add_argument(
+        "--remove-sources",
+        action="store_true",
+        help="move generated package-adjacent documents into the destination",
+    )
     parser.add_argument("destination", type=Path)
     args = parser.parse_args(argv)
     try:
         formats = tuple(dict.fromkeys(args.formats or ("json",)))
-        collected = collect(args.destination, formats)
+        collected = collect(args.destination, formats, args.remove_sources)
     except (OSError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
