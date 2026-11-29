@@ -63,7 +63,7 @@ jobs:
         with:
           ref: ${{ github.ref }}
       - name: Set up Rust
-        uses: greenbone/actions/setup-rust@d6d4c9500cb4e83f8a516ec1d40b04bcc720bd22 # v3
+        uses: greenbone/actions/setup-rust@c28cd1740972049d898f7ea2cdd871a94bd9bd77 # v3
         with:
           rust-version: stable
           components: rustfmt
@@ -95,14 +95,14 @@ jobs:
         with:
           ref: ${{ github.ref }}
       - name: Set up Rust
-        uses: greenbone/actions/setup-rust@d6d4c9500cb4e83f8a516ec1d40b04bcc720bd22 # v3
+        uses: greenbone/actions/setup-rust@c28cd1740972049d898f7ea2cdd871a94bd9bd77 # v3
         with:
           rust-version: stable
           components: rustfmt
           cache-key: cargo-release-package-${{ matrix.packager }}-${{ matrix.package_arch }}-${{ runner.os }}-${{ runner.arch }}-stable-${{ hashFiles('**/Cargo.lock') }}
       - name: Build release binary
         run: cargo build --locked --release -p gvm-gateway
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v2.6.1
       - name: Build package
@@ -314,7 +314,7 @@ jobs:
         with:
           ref: ${{ github.ref }}
       - name: Set up Rust
-        uses: greenbone/actions/setup-rust@d6d4c9500cb4e83f8a516ec1d40b04bcc720bd22 # v3
+        uses: greenbone/actions/setup-rust@c28cd1740972049d898f7ea2cdd871a94bd9bd77 # v3
         with:
           rust-version: stable
           components: rustfmt
@@ -329,7 +329,7 @@ jobs:
         run: |
           ./scripts/install-cyclonedx-cli.sh "${RUNNER_TEMP}/cyclonedx-cli"
           echo "${RUNNER_TEMP}/cyclonedx-cli" >> "${GITHUB_PATH}"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
       - name: Install pinned sbomqs
