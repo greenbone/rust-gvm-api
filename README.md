@@ -19,7 +19,9 @@
 > workflow with the target version, label the generated PR `release`, and merge
 > it. The tag workflow creates `v<version>` from the merge commit, and the
 > publish workflow builds Debian, Arch Linux, OCI, user-documentation, and SBOM
-> release artifacts.
+> release artifacts. The SBOM archive contains schema-validated CycloneDX 1.6
+> JSON and XML plus the sbomqs quality report; see [Releasing](RELEASING.md) for
+> its checksum and verification contract.
 
 REST gateway API for [Greenbone Vulnerability Management (GVM)](https://greenbone.github.io/docs/latest/), built on top of [rust-gvm](https://github.com/greenbone-hive/rust-gvm). REST is the implemented public gateway surface on `main`; MCP remains a planned peer adapter over the same shared core.
 

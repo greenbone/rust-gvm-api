@@ -12,7 +12,13 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_NET_GIT_FETCH_WITH_CLI: "true"
-  CARGO_CYCLONEDX_VERSION: "0.5.9"
+  CARGO_CYCLONEDX_VERSION: "0.5.10"
+  CARGO_DENY_VERSION: "0.20.2"
+  CYCLONEDX_CLI_VERSION: "0.33.1"
+  CYCLONEDX_CLI_LINUX_X64_SHA256: "bfc8b2538da86fe239bc53658bbb63c1c8c510a293c1e6891aa5bea5d3c58746"
+  CYCLONEDX_CLI_LINUX_ARM64_SHA256: "b2e9fdf9665ef49868a2ec012171c6e785dcd69745bc5869e53e4f4bfb096a5f"
+  SBOMQS_VERSION: "v2.1.4"
+  SBOM_QUALITY_THRESHOLD: "8.3"
 
 jobs:
   validate:
@@ -312,25 +318,37 @@ jobs:
         with:
           rust-version: stable
           components: rustfmt
-          cache-key: cargo-release-sbom-${{ runner.os }}-${{ runner.arch }}-stable-${{ env.CARGO_CYCLONEDX_VERSION }}-${{ hashFiles('**/Cargo.lock') }}
+          cache-key: cargo-release-sbom-${{ runner.os }}-${{ runner.arch }}-stable-${{ env.CARGO_CYCLONEDX_VERSION }}-${{ env.CARGO_DENY_VERSION }}-${{ hashFiles('**/Cargo.lock') }}
       - name: Install pinned cargo-cyclonedx
         run: cargo install cargo-cyclonedx --version "${CARGO_CYCLONEDX_VERSION}" --locked
-      - name: Generate and upload SBOMs
+      - name: Install pinned cargo-deny license gate
+        run: cargo install cargo-deny --version "${CARGO_DENY_VERSION}" --locked
+      - name: Install checksum-pinned CycloneDX schema validator
+        run: |
+          ./scripts/install-cyclonedx-cli.sh "${RUNNER_TEMP}/cyclonedx-cli"
+          echo "${RUNNER_TEMP}/cyclonedx-cli" >> "${GITHUB_PATH}"
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+      - name: Install pinned sbomqs
+        run: |
+          go install github.com/interlynk-io/sbomqs/v2@${SBOMQS_VERSION}
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Generate, enrich, validate, and score the complete SBOM set
+        run: ./scripts/generate-sboms.sh sbom-artifacts sbom-artifacts/sbomqs-results.json
+      - name: Package and verify exact scored SBOM evidence
+        run: |
+          (cd sbom-artifacts && tar czf ../rust-gvm-api-sbom.tar.gz -- *.cdx.json *.cdx.xml sbomqs-results.json)
+          sha256sum rust-gvm-api-sbom.tar.gz > rust-gvm-api-sbom.tar.gz.sha256
+          python3 -B scripts/verify_sbom_release.py \
+            --threshold "${SBOM_QUALITY_THRESHOLD}" \
+            rust-gvm-api-sbom.tar.gz \
+            rust-gvm-api-sbom.tar.gz.sha256
+      - name: Upload verified SBOM archive and checksum
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ needs.validate.outputs.tag }}
-        run: |
-          cargo metadata --locked --all-features --format-version 1 > /dev/null
-          cargo cyclonedx --format json --all --all-features --target all --spec-version 1.5
-          cargo cyclonedx --format xml --all --all-features --target all --spec-version 1.5
-          mkdir -p sbom-artifacts
-          python3 scripts/collect_workspace_sboms.py \
-            --format json \
-            --format xml \
-            sbom-artifacts
-          cd sbom-artifacts && tar czf ../rust-gvm-api-sbom.tar.gz -- *.cdx.* && cd ..
-          sha256sum rust-gvm-api-sbom.tar.gz > rust-gvm-api-sbom.tar.gz.sha256
-          gh release upload "${RELEASE_TAG}" rust-gvm-api-sbom.tar.gz rust-gvm-api-sbom.tar.gz.sha256 --clobber
+        run: gh release upload "${RELEASE_TAG}" rust-gvm-api-sbom.tar.gz rust-gvm-api-sbom.tar.gz.sha256 --clobber
 
   collect:
     name: Release complete

@@ -41,7 +41,35 @@ after a release.
 - `gvm-gateway` Arch Linux packages (`.pkg.tar.zst`)
 - `gvm-gateway` OCI image archives (`.oci.tar`)
 - matching `.sha256` checksum files
-- SBOM archives
+- `rust-gvm-api-sbom.tar.gz`, containing CycloneDX 1.6 JSON and XML for all
+  seven inventoried workspace packages plus `sbomqs-results.json`
+- `rust-gvm-api-sbom.tar.gz.sha256`
+
+The release SBOM job runs the same `scripts/generate-sboms.sh` contract as
+Security CI: cargo-cyclonedx 0.5.10 generation, a successful pinned cargo-deny
+license check, conservative JSON enrichment, CycloneDX 1.6 schema validation,
+and sbomqs 2.1.4 scoring with an inclusive 8.3 floor. The exact transformed
+JSON files that are scored are the files placed in the archive. XML remains
+generator-native but is schema-validated before packaging.
+
+Before upload, `scripts/verify_sbom_release.py` verifies the archive checksum,
+the exact seven JSON/XML pairs from the committed workspace inventory, release
+version metadata, and one at-or-above-floor score for every archived JSON file.
+It also rejects unexpected members. For local verification of downloaded
+release evidence, run:
+
+```bash
+python3 -B scripts/verify_sbom_release.py \
+  rust-gvm-api-sbom.tar.gz \
+  rust-gvm-api-sbom.tar.gz.sha256
+```
+
+The archive deliberately contains no synthesized CPEs, dependency-completeness
+claims, embedded CycloneDX signatures, or external release attestations. The
+`.sha256` file authenticates archive bytes only; it is not an embedded SBOM
+signature. License conclusions are limited to sole, simple SPDX identifiers
+allowed by `deny.toml`, and exact crates.io distribution references are limited
+to unqualified Cargo PURLs.
 
 ## Retry and Recovery
 
@@ -75,6 +103,11 @@ For local testing without releasing:
 ```bash
 cargo build --locked --release -p gvm-gateway
 cargo test
+python3 -B -m unittest \
+  tests.test_sbom_postprocess \
+  tests.test_sbom_quality \
+  tests.test_verify_sbom_release \
+  tests.test_security_workflow -q
 ./scripts/build-binary-archive.sh --version "$(./scripts/workspace-version.sh)" --architecture amd64
 ./scripts/binary-archive-smoke.sh \
   --archive "dist/binaries/gvm-gateway_$(./scripts/workspace-version.sh)_linux_amd64.tar.gz" \
