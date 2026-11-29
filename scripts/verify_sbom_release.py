@@ -11,12 +11,11 @@ import re
 import sys
 import tarfile
 import tomllib
-# XML inputs are size-bounded below and DTD/entity declarations are rejected
-# before parsing. Keep the standard-library parser so release verification has
-# no unpinned runtime dependency.
-import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 from pathlib import Path
 from typing import Any
+
+from defusedxml import ElementTree as ET
+from defusedxml.common import DefusedXmlException
 
 try:
     from scripts.check_sbom_quality import check_report, entry_path
@@ -102,8 +101,13 @@ def verify_xml_sbom(name: str, payload: bytes, version: str) -> None:
     if b"<!DOCTYPE" in payload.upper() or b"<!ENTITY" in payload.upper():
         raise VerificationError(f"{name} contains a forbidden XML declaration")
     try:
-        root = ET.fromstring(payload)
-    except ET.ParseError as error:
+        root = ET.fromstring(
+            payload,
+            forbid_dtd=True,
+            forbid_entities=True,
+            forbid_external=True,
+        )
+    except (ET.ParseError, DefusedXmlException) as error:
         raise VerificationError(f"{name} is not valid XML: {error}") from error
     if root.tag != f"{{{CYCLONEDX_XML_NAMESPACE}}}bom":
         raise VerificationError(f"{name} is not CycloneDX 1.6 XML")

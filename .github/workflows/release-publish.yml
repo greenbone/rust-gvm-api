@@ -323,6 +323,8 @@ jobs:
         run: cargo install cargo-cyclonedx --version "${CARGO_CYCLONEDX_VERSION}" --locked
       - name: Install pinned cargo-deny license gate
         run: cargo install cargo-deny --version "${CARGO_DENY_VERSION}" --locked
+      - name: Install hash-pinned Python security dependencies
+        run: python3 -m pip install --require-hashes --no-deps -r requirements-security.txt
       - name: Install checksum-pinned CycloneDX schema validator
         run: |
           ./scripts/install-cyclonedx-cli.sh "${RUNNER_TEMP}/cyclonedx-cli"

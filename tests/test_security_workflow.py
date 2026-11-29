@@ -11,6 +11,7 @@ WORKFLOW_DIR = ROOT / ".github" / "workflows"
 WORKFLOW = ROOT / ".github" / "workflows" / "security.yml"
 RELEASE_WORKFLOW = ROOT / ".github" / "workflows" / "release-publish.yml"
 SBOM_CONTRACT = ROOT / "scripts" / "generate-sboms.sh"
+PYTHON_SECURITY_REQUIREMENTS = ROOT / "requirements-security.txt"
 SETUP_RUST_ACTION = (
     "greenbone/actions/setup-rust@d6d4c9500cb4e83f8a516ec1d40b04bcc720bd22"
 )
@@ -241,6 +242,33 @@ class SecurityWorkflowTests(unittest.TestCase):
         self.assertLess(verify, upload)
         self.assertIn("*.cdx.json *.cdx.xml sbomqs-results.json", release)
         self.assertIn("sha256sum rust-gvm-api-sbom.tar.gz", release)
+
+    def test_xml_parser_dependency_is_hash_pinned_before_each_verifier_use(self) -> None:
+        # Both the policy tests and tagged-release verifier parse untrusted XML;
+        # they must install the same immutable defusedxml wheel first.
+        requirements = PYTHON_SECURITY_REQUIREMENTS.read_text(encoding="utf-8")
+        self.assertEqual(
+            requirements.strip(),
+            "# Safe XML parsing for release evidence. The hash pins the universal "
+            "PyPI wheel.\n"
+            "defusedxml==0.7.1 \\\n"
+            "    --hash=sha256:"
+            "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61",
+        )
+        install = (
+            "python3 -m pip install --require-hashes --no-deps "
+            "-r requirements-security.txt"
+        )
+        security = source()
+        release = RELEASE_WORKFLOW.read_text(encoding="utf-8")
+        self.assertLess(
+            security.index(install),
+            security.index("tests.test_verify_sbom_release"),
+        )
+        self.assertLess(
+            release.index(install),
+            release.index("python3 -B scripts/verify_sbom_release.py"),
+        )
 
     def test_shadow_evidence_write_permission_is_confined_to_trusted_persistence_job(self) -> None:
         # Durable evidence needs one branch writer, but untrusted PR and merge

@@ -114,6 +114,8 @@ jobs:
           rust-version: stable
           components: rustfmt
           cache-key: cargo-security-policy-${{ runner.os }}-${{ runner.arch }}-stable-${{ hashFiles('**/Cargo.lock') }}
+      - name: Install hash-pinned Python security dependencies
+        run: python3 -m pip install --require-hashes --no-deps -r requirements-security.txt
       - name: Test fail-closed security helpers and workflow policy
         run: >-
           python3 -B -m unittest
