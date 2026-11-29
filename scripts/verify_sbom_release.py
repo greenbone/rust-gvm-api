@@ -11,7 +11,10 @@ import re
 import sys
 import tarfile
 import tomllib
-import xml.etree.ElementTree as ET
+# XML inputs are size-bounded below and DTD/entity declarations are rejected
+# before parsing. Keep the standard-library parser so release verification has
+# no unpinned runtime dependency.
+import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +28,7 @@ except ModuleNotFoundError:  # Direct execution adds scripts/ to sys.path.
 
 CYCLONEDX_XML_NAMESPACE = "http://cyclonedx.org/schema/bom/1.6"
 QUALITY_REPORT_NAME = "sbomqs-results.json"
+MAX_ARCHIVE_MEMBER_BYTES = 16 * 1024 * 1024
 SHA256_LINE = re.compile(r"^(?P<digest>[0-9a-f]{64}) [ *](?P<name>[^/]+)$")
 
 
@@ -58,6 +62,10 @@ def read_regular_members(archive: Path) -> dict[str, bytes]:
             raise VerificationError("SBOM archive must contain only flat regular files")
         if len({member.name for member in members}) != len(members):
             raise VerificationError("SBOM archive contains duplicate member names")
+        if any(member.size > MAX_ARCHIVE_MEMBER_BYTES for member in members):
+            raise VerificationError(
+                f"SBOM archive members must not exceed {MAX_ARCHIVE_MEMBER_BYTES} bytes"
+            )
         result = {}
         for member in members:
             stream = bundle.extractfile(member)

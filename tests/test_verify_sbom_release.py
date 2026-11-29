@@ -7,6 +7,7 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.verify_sbom_release import VerificationError, verify_archive
 
@@ -79,6 +80,14 @@ class VerifySbomReleaseTests(unittest.TestCase):
         self.members["untracked.cdx.xml"] = self.xml_sbom()
         with self.assertRaisesRegex(VerificationError, "inventory mismatch"):
             self.verify()
+
+    def test_oversized_archive_member_is_rejected_before_xml_parsing(self) -> None:
+        # Bounding every member limits parser resource use even when a release
+        # archive is malicious or corrupted before verification.
+        self.members["one.cdx.xml"] = self.xml_sbom() + b" " * 64
+        with patch("scripts.verify_sbom_release.MAX_ARCHIVE_MEMBER_BYTES", 64):
+            with self.assertRaisesRegex(VerificationError, "must not exceed 64 bytes"):
+                self.verify()
 
     def test_every_json_document_must_be_cyclonedx_1_6(self) -> None:
         # The postprocessed JSON shipped to users cannot silently remain on the
