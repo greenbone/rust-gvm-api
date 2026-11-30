@@ -413,6 +413,42 @@ struct AgentConfigRequest {
     #[serde(rename = "agentScriptExecutor")]
     agent_script_executor: Option<AgentScriptExecutorConfigRequest>,
     heartbeat: Option<AgentHeartbeatConfigRequest>,
+    /// Omit to leave file-search settings unchanged; null is not accepted.
+    #[serde(
+        rename = "fileSearch",
+        default,
+        deserialize_with = "deserialize_file_search"
+    )]
+    file_search: Option<AgentFileSearchConfigRequest>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
+#[schemars(rename = "AgentFileSearchConfigUpdate")]
+struct AgentFileSearchConfigRequest {
+    /// Paths are preserved verbatim. Omit to keep exclusions; use [] to clear them.
+    #[serde(
+        rename = "excludedPaths",
+        default,
+        deserialize_with = "deserialize_excluded_paths"
+    )]
+    excluded_paths: Option<Vec<String>>,
+}
+
+// Serde defaults handle omission, while present values must have the declared type.
+fn deserialize_file_search<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<AgentFileSearchConfigRequest>, D::Error> {
+    // Struct deserialization also accepts sequences; require a JSON object explicitly.
+    let object = serde_json::Map::<String, serde_json::Value>::deserialize(deserializer)?;
+    AgentFileSearchConfigRequest::deserialize(serde_json::Value::Object(object))
+        .map(Some)
+        .map_err(serde::de::Error::custom)
+}
+
+fn deserialize_excluded_paths<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<String>>, D::Error> {
+    Vec::<String>::deserialize(deserializer).map(Some)
 }
 
 impl ValidateInto<AgentConfig> for AgentConfigRequest {
@@ -430,6 +466,11 @@ impl ValidateInto<AgentConfig> for AgentConfigRequest {
                 .heartbeat
                 .map(ValidateInto::validate_into)
                 .transpose()?,
+            file_search: self
+                .file_search
+                .map(|config| gvm_gateway_domain::AgentFileSearchConfig {
+                    excluded_paths: config.excluded_paths,
+                }),
         })
     }
 }

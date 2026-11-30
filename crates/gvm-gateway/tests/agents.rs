@@ -613,3 +613,123 @@ async fn inventory_token_malformed_success_is_sanitized_502_and_never_cacheable(
         harness.shutdown().await;
     }
 }
+
+#[tokio::test]
+async fn file_search_updates_reach_both_gmp_commands_without_losing_clear_semantics() {
+    // Exercise HTTP -> DTO -> domain -> typed GMP encoding, including the empty-list clear.
+    let harness = specialized_target_harness(seed_agent_resource).await;
+    let paths = [
+        r"C:\Program Files\Agent",
+        r"C:\\doubled\\path",
+        r"\\server\share",
+        "  /private & <cache>\t\n  ",
+    ];
+    for (config, expected) in [
+        (json!({}), ""),
+        (json!({"fileSearch": {}}), "<file_search/>"),
+        (
+            json!({"fileSearch": {"excludedPaths": []}}),
+            r#"<file_search><excluded_paths is_list="1"/></file_search>"#,
+        ),
+        (
+            json!({"fileSearch": {"excludedPaths": paths}}),
+            concat!(
+                r#"<file_search><excluded_paths is_list="1"><item>C:\Program Files\Agent</item>"#,
+                r"<item>C:\\doubled\\path</item><item>\\server\share</item>",
+                "<item>  /private &amp; &lt;cache&gt;\t\n  </item></excluded_paths></file_search>"
+            ),
+        ),
+    ] {
+        for (path, key, command, wrapper, status) in [
+            (
+                format!("/gvm/public/v1/agents/{AGENT_ID}"),
+                "config",
+                "modify_agent",
+                "config",
+                StatusCode::OK,
+            ),
+            (
+                format!("/gvm/public/v1/agent-control-scan-configs/{SCANNER_ID}"),
+                "agentDefaults",
+                "modify_agent_control_scan_config",
+                "agent_defaults",
+                StatusCode::NO_CONTENT,
+            ),
+        ] {
+            let response = harness
+                .client
+                .put(harness.url(&path))
+                .bearer_auth(&harness.token)
+                .json(&json!({key: config}))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(
+                response.status(),
+                status,
+                "{path}: {}",
+                response.text().await.unwrap()
+            );
+            let history = harness.server.command_history();
+            let record = history
+                .iter()
+                .rev()
+                .find(|record| record.command_name() == command)
+                .unwrap();
+            let xml = String::from_utf8_lossy(record.raw_xml());
+            let nested = if expected.is_empty() {
+                format!("<{wrapper}/>")
+            } else {
+                format!("<{wrapper}>{expected}</{wrapper}>")
+            };
+            assert!(xml.contains(&nested), "{xml} lacks {nested}");
+            if command == "modify_agent_control_scan_config" {
+                assert!(
+                    xml.contains(&format!("<config_defaults>{nested}</config_defaults>")),
+                    "{xml}"
+                );
+            }
+        }
+    }
+    harness.shutdown().await;
+}
+
+#[tokio::test]
+async fn malformed_file_search_updates_never_reach_gmp() {
+    // Fail invalid public payloads with 400 before issuing either modification command.
+    let harness = specialized_target_harness(seed_agent_resource).await;
+    for section in [
+        json!(null),
+        json!([]),
+        json!({"excludedPaths": null}),
+        json!({"excludedPaths": "path"}),
+        json!({"excludedPaths": ["/private", 1]}),
+    ] {
+        for (path, key) in [
+            (format!("/gvm/public/v1/agents/{AGENT_ID}"), "config"),
+            (
+                format!("/gvm/public/v1/agent-control-scan-configs/{SCANNER_ID}"),
+                "agentDefaults",
+            ),
+        ] {
+            let response = harness
+                .client
+                .put(harness.url(&path))
+                .bearer_auth(&harness.token)
+                .json(&json!({key: {"fileSearch": section}}))
+                .send()
+                .await
+                .unwrap();
+            assert_problem_status(response, StatusCode::BAD_REQUEST).await;
+        }
+    }
+    assert!(!harness
+        .server
+        .command_history()
+        .iter()
+        .any(|record| matches!(
+            record.command_name(),
+            "modify_agent" | "modify_agent_control_scan_config"
+        )));
+    harness.shutdown().await;
+}

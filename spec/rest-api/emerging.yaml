@@ -763,6 +763,16 @@ components:
         agentControl: { $ref: "#/components/schemas/AgentControlConfigUpdate" }
         agentScriptExecutor: { $ref: "#/components/schemas/AgentScriptExecutorConfigUpdate" }
         heartbeat: { $ref: "#/components/schemas/AgentHeartbeatConfigUpdate" }
+        fileSearch:
+          $ref: "#/components/schemas/AgentFileSearchConfigUpdate"
+          description: Omit to leave file-search settings unchanged; null is not accepted.
+    AgentFileSearchConfigUpdate:
+      type: object
+      properties:
+        excludedPaths:
+          type: array
+          description: Paths are preserved verbatim. Omit to keep exclusions; use [] to clear them. Null is not accepted.
+          items: { type: string }
     AgentControlConfigUpdate:
       type: object
       properties:

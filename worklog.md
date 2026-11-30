@@ -177,3 +177,9 @@ Validation (source /workspace/api-agent-env; CARGO_TARGET_DIR=/workspace/.cache/
 - Added the open NVT type to full/summary E2E DTOs and a regression that preserves the EPSS-free summary boundary.
 - Regenerated minimal cargo-vet exemptions. `cargo vet --locked`, formatting, diff hygiene, strict workspace/all-target/all-feature Clippy, both focused regressions, and the complete all-feature workspace test suite pass. Rebase onto the current PR base completed cleanly; signed commit, push, and exact-head CI are pending.
 - Exact-head CI run 45171334880 exposed that the new E2E DTO regression was missing from the mandatory evidence inventory. Added it under the existing `rest.dto.summary-nvt-boundary` contract. The full evidence gate now passes with 46 inventoried Rust tests; publishing a signed follow-up commit before monitoring replacement CI.
+
+## PR #779 merged-upstream dependency follow-up
+- Verified rust-gvm PR #891 merged at 5b723fadc53660e7eafb642a13a5877b76b93558.
+- Updated all five rust-gvm pins, lockfile source revisions, and the architecture pin assertion; preserved historical release snapshots and unrelated dependency versions/edges.
+- The API dependency graph does not include curve25519-dalek; the upstream lockfile is not inherited by dependent repositories. Running API regression, lint, audit and vet checks on the merged revision.
+- Validation on final lockfile passed: workspace/all-feature tests (778 passed, 32 ignored), fmt, strict workspace/all-target/all-feature Clippy, Cargo Audit and Cargo Vet --locked. Existing informational/manifest warnings unchanged.

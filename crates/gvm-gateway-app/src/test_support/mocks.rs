@@ -1292,6 +1292,7 @@ impl AgentPort for MockAgentPort {
                     interval_in_seconds: Some(60),
                     miss_until_inactive: Some(3),
                 }),
+                file_search: None,
             }),
         })
     }

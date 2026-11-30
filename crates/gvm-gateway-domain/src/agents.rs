@@ -103,6 +103,17 @@ pub struct AgentConfig {
     /// Heartbeat settings.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub heartbeat: Option<AgentHeartbeatConfig>,
+    /// File-search exclusions for updates; omitted settings remain unchanged.
+    #[serde(rename = "fileSearch", skip_serializing_if = "Option::is_none")]
+    pub file_search: Option<AgentFileSearchConfig>,
+}
+
+/// File-search settings for agent configuration updates.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct AgentFileSearchConfig {
+    /// Paths sent verbatim; omission preserves exclusions and an empty list clears them.
+    #[serde(rename = "excludedPaths", skip_serializing_if = "Option::is_none")]
+    pub excluded_paths: Option<Vec<String>>,
 }
 
 /// Agent-control settings.

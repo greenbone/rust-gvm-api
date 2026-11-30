@@ -137,6 +137,8 @@ fn agent_config_from_gmp(config: gvm_gmp::responses::AgentConfig) -> AgentConfig
             .agent_script_executor
             .map(agent_script_executor_config_from_gmp),
         heartbeat: config.heartbeat.map(agent_heartbeat_config_from_gmp),
+        // File-search support is write-only until upstream provides typed read-back.
+        file_search: None,
     }
 }
 

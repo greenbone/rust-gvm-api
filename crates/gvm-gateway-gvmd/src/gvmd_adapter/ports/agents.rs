@@ -455,6 +455,11 @@ fn agent_config_opts_from_domain(input: AgentConfig) -> AgentConfigOpts {
             .agent_script_executor
             .map(agent_script_executor_config_opts_from_domain),
         heartbeat: input.heartbeat.map(agent_heartbeat_config_opts_from_domain),
+        file_search: input.file_search.map(|config| {
+            gvm_gmp::commands::agents::AgentFileSearchConfig {
+                excluded_paths: config.excluded_paths,
+            }
+        }),
     }
 }
 
