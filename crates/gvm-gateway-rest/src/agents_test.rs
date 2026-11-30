@@ -384,3 +384,72 @@ fn response_delay_observations_validate_without_write_range_truncation() {
         }
     }
 }
+
+#[test]
+fn file_search_updates_preserve_omission_clearing_and_verbatim_paths() {
+    // Both update wrappers must preserve the distinction between no update and clearing.
+    let paths = vec![
+        r"C:\Program Files\Agent",
+        r"C:\\doubled\\path",
+        r"\\server\share",
+        "  /private & <cache>\t\n  ",
+    ];
+    for (config, expected) in [
+        (json!({}), None),
+        (json!({"fileSearch": {}}), Some(None)),
+        (
+            json!({"fileSearch": {"excludedPaths": []}}),
+            Some(Some(vec![])),
+        ),
+        (
+            json!({"fileSearch": {"excludedPaths": paths}}),
+            Some(Some(paths.iter().map(|path| (*path).to_owned()).collect())),
+        ),
+    ] {
+        let agent: ModifyAgentRequest = serde_json::from_value(json!({"config": config})).unwrap();
+        let controller: ModifyAgentControlScanConfigRequest =
+            serde_json::from_value(json!({"agentDefaults": config})).unwrap();
+        for parsed in [
+            agent.validate_into().unwrap().config.unwrap(),
+            controller.validate_into().unwrap().agent_defaults.unwrap(),
+        ] {
+            assert_eq!(
+                parsed.file_search.map(|section| section.excluded_paths),
+                expected
+            );
+        }
+    }
+}
+
+#[test]
+fn file_search_updates_reject_null_and_invalid_shapes_in_both_wrappers() {
+    // Optional fields may be absent, but must not silently discard malformed updates.
+    for section in [
+        json!(null),
+        json!([]),
+        json!([[]]),
+        json!("path"),
+        json!(42),
+        json!(false),
+        json!({"excludedPaths": null}),
+        json!({"excludedPaths": "/private"}),
+        json!({"excludedPaths": {"path": "/private"}}),
+        json!({"excludedPaths": 42}),
+        json!({"excludedPaths": [null]}),
+        json!({"excludedPaths": [42]}),
+        json!({"excludedPaths": ["/private", false]}),
+    ] {
+        let config = json!({"fileSearch": section});
+        assert!(
+            serde_json::from_value::<ModifyAgentRequest>(json!({"config": config})).is_err(),
+            "{config}"
+        );
+        assert!(
+            serde_json::from_value::<ModifyAgentControlScanConfigRequest>(
+                json!({"agentDefaults": config})
+            )
+            .is_err(),
+            "{config}"
+        );
+    }
+}

@@ -2353,3 +2353,48 @@ fn inventory_token_generated_and_curated_success_headers_forbid_caching() {
         expected
     );
 }
+
+#[test]
+fn file_search_update_schemas_preserve_optional_non_nullable_clearable_lists() {
+    // The generated and curated contracts must advertise clearing without accepting null.
+    let generated = build_openapi();
+    let spec_path = root_spec_path();
+    let curated = read_yaml(&spec_path.parent().unwrap().join("emerging.yaml"));
+    for document in [&generated, &curated] {
+        let schemas = &document["components"]["schemas"];
+        let config = &schemas["AgentConfigUpdate"];
+        let field = resolve_local_schema_ref(schemas, &config["properties"]["fileSearch"]);
+        assert_eq!(field, &schemas["AgentFileSearchConfigUpdate"]);
+        assert_eq!(field["type"], "object");
+        assert!(!config["required"]
+            .as_array()
+            .is_some_and(|fields| fields.contains(&json!("fileSearch"))));
+        assert!(!field["required"]
+            .as_array()
+            .is_some_and(|fields| fields.contains(&json!("excludedPaths"))));
+        let list = &field["properties"]["excludedPaths"];
+        assert_eq!(list["type"], "array");
+        assert_eq!(list["items"]["type"], "string");
+        let validator = jsonschema::validator_for(field).unwrap();
+        for valid in [
+            json!({}),
+            json!({"excludedPaths": []}),
+            json!({"excludedPaths": [r"\\server\share"]}),
+        ] {
+            assert!(validator.is_valid(&valid), "{valid}");
+        }
+        for invalid in [
+            Value::Null,
+            json!([]),
+            json!({"excludedPaths": null}),
+            json!({"excludedPaths": "path"}),
+            json!({"excludedPaths": [1]}),
+        ] {
+            assert!(!validator.is_valid(&invalid), "{invalid}");
+        }
+        // Write support must not advertise unimplemented GET/read-back fields.
+        assert!(schemas["AgentConfig"]["properties"]
+            .get("fileSearch")
+            .is_none());
+    }
+}

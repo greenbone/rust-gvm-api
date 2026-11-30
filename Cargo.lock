@@ -724,7 +724,7 @@ dependencies = [
 [[package]]
 name = "gvm-client"
 version = "0.12.0"
-source = "git+https://github.com/greenbone/rust-gvm?rev=ab437cfaab51b636b0ef69bddde09103dbb16b92#ab437cfaab51b636b0ef69bddde09103dbb16b92"
+source = "git+https://github.com/greenbone/rust-gvm?rev=a3d447a804e4e436023c461baba3426d6859e28d#a3d447a804e4e436023c461baba3426d6859e28d"
 dependencies = [
  "async-trait",
  "gvm-connection",
@@ -738,7 +738,7 @@ dependencies = [
 [[package]]
 name = "gvm-connection"
 version = "0.12.0"
-source = "git+https://github.com/greenbone/rust-gvm?rev=ab437cfaab51b636b0ef69bddde09103dbb16b92#ab437cfaab51b636b0ef69bddde09103dbb16b92"
+source = "git+https://github.com/greenbone/rust-gvm?rev=a3d447a804e4e436023c461baba3426d6859e28d#a3d447a804e4e436023c461baba3426d6859e28d"
 dependencies = [
  "async-trait",
  "gvm-protocol",
@@ -882,7 +882,7 @@ dependencies = [
 [[package]]
 name = "gvm-gmp"
 version = "0.12.0"
-source = "git+https://github.com/greenbone/rust-gvm?rev=ab437cfaab51b636b0ef69bddde09103dbb16b92#ab437cfaab51b636b0ef69bddde09103dbb16b92"
+source = "git+https://github.com/greenbone/rust-gvm?rev=a3d447a804e4e436023c461baba3426d6859e28d#a3d447a804e4e436023c461baba3426d6859e28d"
 dependencies = [
  "base64 0.23.1",
  "gvm-protocol",
@@ -896,7 +896,7 @@ dependencies = [
 [[package]]
 name = "gvm-mock-server"
 version = "0.12.0"
-source = "git+https://github.com/greenbone/rust-gvm?rev=ab437cfaab51b636b0ef69bddde09103dbb16b92#ab437cfaab51b636b0ef69bddde09103dbb16b92"
+source = "git+https://github.com/greenbone/rust-gvm?rev=a3d447a804e4e436023c461baba3426d6859e28d#a3d447a804e4e436023c461baba3426d6859e28d"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -916,7 +916,7 @@ dependencies = [
 [[package]]
 name = "gvm-protocol"
 version = "0.12.0"
-source = "git+https://github.com/greenbone/rust-gvm?rev=ab437cfaab51b636b0ef69bddde09103dbb16b92#ab437cfaab51b636b0ef69bddde09103dbb16b92"
+source = "git+https://github.com/greenbone/rust-gvm?rev=a3d447a804e4e436023c461baba3426d6859e28d#a3d447a804e4e436023c461baba3426d6859e28d"
 dependencies = [
  "quick-xml",
  "thiserror",
