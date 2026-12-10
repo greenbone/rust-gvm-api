@@ -8,6 +8,7 @@ use gvm_client::{GmpClient, GvmError};
 use gvm_connection::UnixSocketConnection;
 use gvm_gateway_domain::{BackendTokenPair, BackendTokenPort, GatewayError};
 use gvm_gmp::commands::authentication::{AuthenticateRequest, LogoutRequest, RefreshTokenRequest};
+use gvm_gmp::commands::features::GetFeaturesRequest;
 use gvm_gmp::responses::{AuthenticateResponse, ParseError};
 use gvm_gmp::GmpServerErrorKind;
 
@@ -32,6 +33,29 @@ impl BackendTokenPort for GvmdAdapter {
         let mut request = AuthenticateRequest::new(username, password);
         request.request_token = Some(true);
         let response = client.execute(request).await.map_err(safe_token_error)?;
+        // gvmd requires authentication for discovery. Use this exact client,
+        // immediately after login, before diagnosing absent issuance fields.
+        let features = client
+            .get_features(GetFeaturesRequest::new())
+            .await
+            .map_err(|error| safe_operation_error(error, "backend JWT feature discovery failed"))?;
+        match features
+            .features
+            .iter()
+            .find(|feature| feature.name == "ENABLE_JWT_AUTH")
+        {
+            Some(feature) if feature.enabled => {}
+            Some(_) => {
+                return Err(GatewayError::NotImplemented(
+                    "JWT authentication is disabled on the backend".into(),
+                ))
+            }
+            None => {
+                return Err(GatewayError::NotImplemented(
+                    "backend does not advertise JWT authentication".into(),
+                ))
+            }
+        }
         complete_pair(response)
     }
 
@@ -95,11 +119,15 @@ fn incomplete_pair() -> GatewayError {
 // can all contain credentials. Delegate semantic classification to upstream
 // before discarding details; never interpret GMP status text locally.
 fn safe_token_error(error: GvmError) -> GatewayError {
+    safe_operation_error(error, "backend token operation failed")
+}
+
+fn safe_operation_error(error: GvmError, detail: &'static str) -> GatewayError {
     let kind = match &error {
         GvmError::Parse(error) => error.server_error_kind(),
         error => error.server_error_kind(),
     };
-    let detail = "backend token operation failed".to_string();
+    let detail = detail.to_string();
     match kind {
         Some(GmpServerErrorKind::AuthenticationFailure) => {
             return GatewayError::Unauthorized(detail);

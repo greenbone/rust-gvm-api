@@ -5,9 +5,17 @@ use std::{
     time::Duration,
 };
 
+use gvm_client::GmpClient;
+use gvm_connection::UnixSocketConnection;
 use gvm_gateway_domain::{BackendTokenPair, BackendTokenPort, GatewayError};
 use gvm_gateway_gvmd::GvmdAdapter;
+use gvm_gmp::{commands::authentication::AuthenticateRequest, GmpRequestCodec};
 use gvm_mock_server::{Fault, FaultKind, GmpVersion, MockGmpServer, ResourceStore, ServerMode};
+
+// Fixture-mode discovery advertises support for issuance tests. Stateful mode
+// hardcodes disabled features; lifecycle fixtures below seed tokens via typed GMP.
+const ISSUED_PAIR: &str = r#"<authenticate_response status="200" status_text="OK"><token>access-secret</token><refresh_token>refresh-secret</refresh_token><refresh_token_expiration_time>2000000000</refresh_token_expiration_time></authenticate_response>"#;
+const JWT_ENABLED: &str = r#"<get_features_response status="200" status_text="OK"><feature compiled_in="1" enabled="1"><name>ENABLE_JWT_AUTH</name></feature></get_features_response>"#;
 
 async fn setup() -> (GvmdAdapter, MockGmpServer, ResourceStore) {
     let slot = Arc::new(Mutex::new(None));
@@ -26,11 +34,24 @@ async fn setup() -> (GvmdAdapter, MockGmpServer, ResourceStore) {
     (adapter, server, store)
 }
 
-async fn issue(adapter: &GvmdAdapter) -> BackendTokenPair {
-    adapter
-        .issue_backend_tokens("admin", "issuance-password-secret")
-        .await
-        .unwrap()
+async fn fixture_pair(server: &MockGmpServer, password: &str) -> BackendTokenPair {
+    // Setup only: the upstream stateful mock issues tokens but advertises JWT
+    // disabled, and ignores fixture overrides. Use typed issuance to seed its
+    // lifecycle model without falsely claiming adapter issuance succeeds there.
+    let mut client = GmpClient::connect(UnixSocketConnection::with_path(
+        server.socket_path().unwrap(),
+    ))
+    .await
+    .unwrap();
+    let mut request = AuthenticateRequest::new("admin", password);
+    request.request_token = Some(true);
+    let response = client.execute(request).await.unwrap();
+    BackendTokenPair::new(
+        response.token.unwrap(),
+        response.refresh_token.unwrap(),
+        response.refresh_token_expiration_time.unwrap(),
+    )
+    .unwrap()
 }
 
 // Deliberate copies model a caller retaining a consumed credential for replay.
@@ -62,11 +83,11 @@ fn assert_pre_auth_only(server: &MockGmpServer, operation: &str) {
 }
 
 #[tokio::test]
-async fn issuance_and_token_login_use_disposable_clients_without_gateway_sessions() {
-    // Issuance must request all three token fields; login returns only the
-    // negotiated version, not a username inferred from opaque token contents.
+async fn token_login_uses_disposable_client_without_gateway_session() {
+    // Token login returns only the negotiated version, not a username inferred
+    // from opaque token contents, and never retains a gateway session.
     let (adapter, server, _) = setup().await;
-    let pair = issue(&adapter).await;
+    let pair = fixture_pair(&server, "issuance-password-secret").await;
     assert!(!pair.access_token().is_empty());
     assert!(!pair.refresh_token().is_empty());
     assert!(pair.refresh_expires_at() > 0);
@@ -90,7 +111,7 @@ async fn expired_access_can_refresh_before_authentication_and_rotation_rejects_r
     // Expired access must not prevent refresh. Replaying a consumed refresh
     // token revokes descendants, while unexpired access remains usable upstream.
     let (adapter, server, store) = setup().await;
-    let original = issue(&adapter).await;
+    let original = fixture_pair(&server, "issuance-password-secret").await;
     store.advance_token_clock(61);
     assert!(adapter
         .authenticate_backend_token(original.access_token())
@@ -135,8 +156,8 @@ async fn expired_access_revocation_is_pre_auth_idempotent_and_isolated() {
     // Revocation targets a refresh family, not unrelated sessions; it must
     // work without logging in even after the access token has expired.
     let (adapter, server, store) = setup().await;
-    let first = issue(&adapter).await;
-    let other = issue(&adapter).await;
+    let first = fixture_pair(&server, "issuance-password-secret").await;
+    let other = fixture_pair(&server, "issuance-password-secret").await;
     store.advance_token_clock(61);
     assert_disposed(&server).await;
     server.clear_history();
@@ -165,7 +186,7 @@ async fn expired_access_revocation_is_pre_auth_idempotent_and_isolated() {
 async fn expired_refresh_is_rejected_but_retained_history_can_be_revoked() {
     // The adapter must not manufacture a new pair when backend refresh expires.
     let (adapter, server, store) = setup().await;
-    let pair = issue(&adapter).await;
+    let pair = fixture_pair(&server, "issuance-password-secret").await;
     store.advance_token_clock(901);
     assert!(adapter
         .refresh_backend_tokens(copy_pair(&pair))
@@ -195,6 +216,7 @@ async fn incomplete_success_responses_fail_closed_for_issuance_and_refresh() {
             let server = MockGmpServer::builder()
                 .mode(ServerMode::Fixture)
                 .version(GmpVersion::V22_7)
+                .override_response("get_features", JWT_ENABLED)
                 .override_response(command, &response)
                 .unix_socket_auto().build().await.unwrap();
             let adapter = GvmdAdapter::unix_socket(server.socket_path().unwrap());
@@ -206,6 +228,9 @@ async fn incomplete_success_responses_fail_closed_for_issuance_and_refresh() {
             let error = result.unwrap_err();
             assert!(matches!(error, GatewayError::BackendUnavailable(_)), "{error:?}");
             assert!(!format!("{error:?}").contains("secret"));
+            if !payload.contains("not-a-timestamp") {
+                assert_eq!(error.detail(), "backend returned an incomplete token pair");
+            }
             assert_disposed(&server).await;
             server.shutdown().await;
         }
@@ -321,10 +346,7 @@ async fn cancelled_issuance_disposes_transport_without_retaining_a_session() {
     assert_disposed(&server).await;
     assert!(format!("{adapter:?}").contains("session_count: Some(0)"));
     // Cancellation does not poison subsequent independent token clients.
-    let pair = adapter
-        .issue_backend_tokens("admin", "admin")
-        .await
-        .unwrap();
+    let pair = fixture_pair(&server, "admin").await;
     assert_eq!(
         adapter
             .authenticate_backend_token(pair.access_token())
@@ -353,10 +375,7 @@ async fn cancelled_consuming_operations_close_clients_without_retry_or_recovery(
             .await
             .unwrap();
         let adapter = Arc::new(GvmdAdapter::unix_socket(server.socket_path().unwrap()));
-        let pair = adapter
-            .issue_backend_tokens("admin", "admin")
-            .await
-            .unwrap();
+        let pair = fixture_pair(&server, "admin").await;
         assert_disposed(&server).await;
         server.clear_history();
         let worker = adapter.clone();
@@ -385,4 +404,248 @@ async fn cancelled_consuming_operations_close_clients_without_retry_or_recovery(
         assert!(format!("{adapter:?}").contains("session_count: Some(0)"));
         server.shutdown().await;
     }
+}
+
+// Regression: explicit disabled/missing capability must take precedence over a
+// successful password login which legitimately omitted token fields.
+#[tokio::test]
+async fn issuance_discovers_disabled_and_missing_jwt_before_incomplete_pair() {
+    for (features, expected) in [
+        (
+            r#"<get_features_response status="200" status_text="OK"><feature compiled_in="1" enabled="0"><name>ENABLE_JWT_AUTH</name></feature></get_features_response>"#,
+            "JWT authentication is disabled on the backend",
+        ),
+        (
+            r#"<get_features_response status="200" status_text="OK"/>"#,
+            "backend does not advertise JWT authentication",
+        ),
+    ] {
+        let server = MockGmpServer::builder()
+            .mode(ServerMode::Fixture)
+            .version(GmpVersion::V22_7)
+            .override_response(
+                "authenticate",
+                r#"<authenticate_response status="200" status_text="OK"/>"#,
+            )
+            .override_response("get_features", features)
+            .unix_socket_auto()
+            .build()
+            .await
+            .unwrap();
+        let adapter = GvmdAdapter::unix_socket(server.socket_path().unwrap());
+        let error = adapter
+            .issue_backend_tokens("admin", "password-secret")
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, GatewayError::NotImplemented(_)),
+            "{error:?}"
+        );
+        assert_eq!(error.detail(), expected);
+        let history = server.command_history();
+        assert_eq!(
+            history
+                .iter()
+                .map(|entry| entry.command_name())
+                .collect::<Vec<_>>(),
+            ["get_version", "authenticate", "get_features"]
+        );
+        assert!(history
+            .iter()
+            .all(|entry| entry.session_id() == history[0].session_id()));
+        assert_disposed(&server).await;
+        server.shutdown().await;
+    }
+}
+
+// A query failure is not evidence that the feature is disabled. Preserve typed
+// error categories, discard all backend text, and never retry discovery/login.
+#[tokio::test]
+async fn issuance_feature_query_failures_remain_distinct_and_secret_safe() {
+    for response in [
+        r#"<get_features_response status="500" status_text="access-secret refresh-secret password-secret"/>"#,
+        r#"<get_features_response status="200" status_text="OK"><feature compiled_in="1" enabled="secret"><name>ENABLE_JWT_AUTH</name></feature></get_features_response>"#,
+    ] {
+        let server = MockGmpServer::builder()
+            .mode(ServerMode::Fixture)
+            .override_response("authenticate", ISSUED_PAIR)
+            .version(GmpVersion::V22_7)
+            .override_response("get_features", response)
+            .unix_socket_auto()
+            .build()
+            .await
+            .unwrap();
+        let adapter = GvmdAdapter::unix_socket(server.socket_path().unwrap());
+        let error = adapter
+            .issue_backend_tokens("admin", "admin")
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, GatewayError::BackendUnavailable(_)),
+            "{error:?}"
+        );
+        assert_eq!(error.detail(), "backend JWT feature discovery failed");
+        assert!(!format!("{error:?}").contains("secret"));
+        assert_eq!(
+            server
+                .command_history()
+                .iter()
+                .map(|entry| entry.command_name())
+                .collect::<Vec<_>>(),
+            ["get_version", "authenticate", "get_features"]
+        );
+        assert_disposed(&server).await;
+        server.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn issuance_uses_enabled_not_compiled_in_for_runtime_capability() {
+    // Runtime enabled is the requested policy source; compiled_in is not a
+    // substitute. Contrasting bits prevent accidentally reading the wrong flag.
+    let server = MockGmpServer::builder()
+        .mode(ServerMode::Fixture)
+            .override_response("authenticate", ISSUED_PAIR)
+        .version(GmpVersion::V22_7)
+        .override_response("get_features", r#"<get_features_response status="200" status_text="OK"><feature compiled_in="0" enabled="1"><name>ENABLE_JWT_AUTH</name></feature></get_features_response>"#)
+        .unix_socket_auto().build().await.unwrap();
+    let adapter = GvmdAdapter::unix_socket(server.socket_path().unwrap());
+    let pair = adapter
+        .issue_backend_tokens("admin", "admin")
+        .await
+        .unwrap();
+    assert!(!pair.access_token().is_empty());
+    assert_disposed(&server).await;
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn cancelled_discovery_disposes_authenticated_client_without_retry() {
+    // Issuance may already have created a backend refresh session when feature
+    // discovery is cancelled. Close the transport, never reissue or fake rollback.
+    let server = MockGmpServer::builder()
+        .mode(ServerMode::Stateful)
+        .version(GmpVersion::V22_7)
+        .inject_fault(Fault::on_command(
+            "get_features",
+            FaultKind::Delay(Duration::from_millis(300)),
+        ))
+        .unix_socket_auto()
+        .build()
+        .await
+        .unwrap();
+    let adapter = Arc::new(GvmdAdapter::unix_socket(server.socket_path().unwrap()));
+    let worker = adapter.clone();
+    let task = tokio::spawn(async move { worker.issue_backend_tokens("admin", "admin").await });
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while !server
+            .command_history()
+            .iter()
+            .any(|entry| entry.command_name() == "get_features")
+        {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("discovery must have reached backend before cancellation");
+    task.abort();
+    assert!(task.await.unwrap_err().is_cancelled());
+    assert_disposed(&server).await;
+    assert_eq!(
+        server
+            .command_history()
+            .iter()
+            .map(|entry| entry.command_name())
+            .collect::<Vec<_>>(),
+        ["get_version", "authenticate", "get_features"]
+    );
+    assert!(format!("{adapter:?}").contains("session_count: Some(0)"));
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn discovery_auth400_and_transport_failures_are_distinct_and_not_retried() {
+    // Exercise classification through the actual typed discovery command rather
+    // than only testing the sanitizing helper in isolation.
+    for (fault, unauthorized) in [
+        (
+            FaultKind::ErrorStatus {
+                code: 400,
+                message: "Authentication failed".into(),
+            },
+            true,
+        ),
+        (FaultKind::Disconnect, false),
+    ] {
+        let server = MockGmpServer::builder()
+            .mode(ServerMode::Stateful)
+            .version(GmpVersion::V22_7)
+            .inject_fault(Fault::on_command("get_features", fault))
+            .unix_socket_auto()
+            .build()
+            .await
+            .unwrap();
+        let adapter = GvmdAdapter::unix_socket(server.socket_path().unwrap());
+        let error = adapter
+            .issue_backend_tokens("admin", "admin")
+            .await
+            .unwrap_err();
+        assert_eq!(matches!(error, GatewayError::Unauthorized(_)), unauthorized);
+        assert_eq!(error.detail(), "backend JWT feature discovery failed");
+        assert_eq!(
+            server
+                .command_history()
+                .iter()
+                .map(|entry| entry.command_name())
+                .collect::<Vec<_>>(),
+            ["get_version", "authenticate", "get_features"]
+        );
+        assert_disposed(&server).await;
+        server.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn enabled_issuance_discovers_features_on_same_connection_immediately_after_login() {
+    // Scripted issuance verifies adapter sequencing; stateful lifecycle tests
+    // separately exercise real mock rotation/revocation, not scripted success.
+    let server = MockGmpServer::builder()
+        .mode(ServerMode::Fixture)
+        .version(GmpVersion::V22_7)
+        .override_response("authenticate", ISSUED_PAIR)
+        .override_response("get_features", JWT_ENABLED)
+        .unix_socket_auto()
+        .build()
+        .await
+        .unwrap();
+    let adapter = GvmdAdapter::unix_socket(server.socket_path().unwrap());
+    let pair = adapter
+        .issue_backend_tokens("admin", "password-secret")
+        .await
+        .unwrap();
+    assert_eq!(pair.access_token(), "access-secret");
+    assert_eq!(pair.refresh_token(), "refresh-secret");
+    assert_eq!(pair.refresh_expires_at(), 2000000000);
+    let history = server.command_history();
+    assert_eq!(
+        history
+            .iter()
+            .map(|entry| entry.command_name())
+            .collect::<Vec<_>>(),
+        ["get_version", "authenticate", "get_features"]
+    );
+    // Fixture success must not hide a missing issuance flag or altered credentials.
+    // Use the upstream typed codec: no local GMP construction or parsing.
+    let mut expected = AuthenticateRequest::new("admin", "password-secret");
+    expected.request_token = Some(true);
+    assert!(
+        history[1].raw_xml() == expected.encode(gvm_gmp::GmpVersion(22, 7)).unwrap(),
+        "issuance must request tokens with the exact supplied credentials"
+    );
+    assert!(history
+        .iter()
+        .all(|entry| entry.session_id() == history[0].session_id()));
+    assert_disposed(&server).await;
+    assert!(format!("{adapter:?}").contains("session_count: Some(0)"));
+    server.shutdown().await;
 }

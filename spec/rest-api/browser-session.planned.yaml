@@ -1,0 +1,191 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Greenbone AG
+# Planned only: deliberately NOT referenced by the shipped openapi.yaml.
+openapi: 3.1.0
+info:
+  title: Planned browser JWT session contract
+  version: 0.1.0
+  description: |
+    Not shipped. See browser-jwt.md for normative CSRF, Origin, Fetch Metadata,
+    HTTPS/proxy, credential precedence, rotation and error policy. Implementation
+    requires typed verified-principal support tracked in rust-gvm#901.
+servers:
+  - url: /gvm/public/v1
+    description: Default root; deployments use their configured versioned API root.
+paths:
+  /browser-session:
+    post:
+      operationId: createBrowserSession
+      summary: Issue the two browser cookies (planned)
+      description: Reject any existing auth cookies. Empty body. No token JSON.
+      security:
+        - basicAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '201':
+          description: Both cookies set; Cache-Control no-store; Location browser-session.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/Cookies'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issued'
+        default:
+          $ref: '#/components/responses/Failure'
+    get:
+      operationId: inspectBrowserSession
+      summary: Restore a browser context from backend-validated cookies (planned)
+      description: Requires safe-request provenance policy; reject Authorization headers.
+      security:
+        - accessCookie: []
+          refreshCookie: []
+      responses:
+        '200':
+          description: Backend-verified identity; no token material.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Principal'
+        default:
+          $ref: '#/components/responses/Failure'
+  /browser-session/refresh:
+    post:
+      operationId: refreshBrowserSession
+      summary: Rotate a browser credential pair once (planned)
+      description: |
+        Empty body. Reject Authorization headers. Expired access is sent directly
+        to gvmd with refresh; ordinary access middleware must not reject it first.
+        No automatic retry. 409 for overlapping refresh without clearing cookies.
+      security:
+        - accessCookie: []
+          refreshCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '200':
+          description: Both replacement cookies set together.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/Cookies'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issued'
+        default:
+          $ref: '#/components/responses/Failure'
+  /browser-session/logout:
+    post:
+      operationId: logoutBrowserSession
+      summary: Revoke refresh session and clear local cookies (planned)
+      description: |
+        Empty body. Reject Authorization headers. Accept expired access for gvmd
+        pair validation. After provenance approval clear both cookies even when
+        backend revocation fails; propagate failure, never return false success.
+        Already-issued access JWTs remain valid until expiry.
+      security:
+        - accessCookie: []
+          refreshCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '204':
+          description: Refresh session revoked and both cookies deleted.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/Cookies'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+        default:
+          $ref: '#/components/responses/Failure'
+components:
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+    accessCookie:
+      type: apiKey
+      in: cookie
+      name: __Secure-gvm_access
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: __Secure-gvm_refresh
+  parameters:
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      description: Exact allowlisted HTTPS origin; null/absent origins rejected for mutations.
+      schema:
+        type: string
+        format: uri
+    Csrf:
+      name: X-GVM-CSRF
+      in: header
+      required: true
+      schema:
+        type: string
+        const: '1'
+  headers:
+    NoStore:
+      schema:
+        type: string
+        const: no-store
+    Cookies:
+      description: |
+        Two separate Set-Cookie header fields (never comma-joined). Host-only,
+        Secure, HttpOnly, SameSite=Strict; Path is configured versioned API root
+        plus trailing slash. Both persist through backend refresh expiry.
+        Deletion matches scope and flags with Max-Age=0 and past Expires.
+      schema:
+        type: string
+  schemas:
+    Issued:
+      type: object
+      additionalProperties: false
+      required: [gmpVersion, refreshExpiresAt]
+      properties:
+        gmpVersion:
+          type: string
+        refreshExpiresAt:
+          type: integer
+          format: int64
+          description: Backend absolute Unix seconds, not gateway idle timeout.
+    Principal:
+      type: object
+      additionalProperties: false
+      required: [userId, gmpVersion]
+      properties:
+        userId:
+          type: string
+          format: uuid
+          description: Typed backend-verified principal, never an unsigned claim.
+        gmpVersion:
+          type: string
+  responses:
+    Failure:
+      description: |
+        RFC 9457 error. 400 malformed/mixed credentials; 401 authentication;
+        403 provenance/permission; 409 concurrent refresh; 429 rate/queue limit;
+        501 capability missing; 502 invalid backend/transport; 503 unavailable;
+        504 timeout. No backend text or secrets. Clear cookies after uncertain
+        dispatched refresh and admitted logout; never clear on CSRF rejection.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: './common.yaml#/components/schemas/ProblemDetail'

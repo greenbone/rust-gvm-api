@@ -4,6 +4,9 @@
 > describe ten downstream gaps after rust-gvm #847–857. They are separate from
 > the implemented OpenAPI contract and do not mark API issues complete.
 
+> **Planned, not shipped:** [Browser JWT cookies (#788)](browser-jwt.md) records
+> the approved transport and the typed verified-principal implementation gate.
+
 ## 1. Overview
 
 The REST surface of the `gvm-gateway`, exposing Greenbone Vulnerability Management (GVM) operations over HTTP/JSON. Built on [axum](https://github.com/tokio-rs/axum) and [rust-gvm](https://github.com/greenbone-hive/rust-gvm), providing a standards-compliant alternative to GMP's raw XML protocol.
