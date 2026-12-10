@@ -8,7 +8,8 @@ use gvm_client::{GmpClient, GvmError};
 use gvm_connection::UnixSocketConnection;
 use gvm_gateway_domain::{BackendTokenPair, BackendTokenPort, GatewayError};
 use gvm_gmp::commands::authentication::{AuthenticateRequest, LogoutRequest, RefreshTokenRequest};
-use gvm_gmp::responses::AuthenticateResponse;
+use gvm_gmp::responses::{AuthenticateResponse, ParseError};
+use gvm_gmp::GmpServerErrorKind;
 
 use super::GvmdAdapter;
 
@@ -91,9 +92,22 @@ fn incomplete_pair() -> GatewayError {
 }
 
 // Never format an upstream error: transport, parser, validation and status text
-// can all contain credentials. Classify typed variants/status only, not text.
+// can all contain credentials. Delegate semantic classification to upstream
+// before discarding details; never interpret GMP status text locally.
 fn safe_token_error(error: GvmError) -> GatewayError {
+    let kind = match &error {
+        GvmError::Parse(error) => error.server_error_kind(),
+        error => error.server_error_kind(),
+    };
     let detail = "backend token operation failed".to_string();
+    match kind {
+        Some(GmpServerErrorKind::AuthenticationFailure) => {
+            return GatewayError::Unauthorized(detail);
+        }
+        Some(GmpServerErrorKind::PermissionDenied) => return GatewayError::Forbidden(detail),
+        Some(GmpServerErrorKind::InvalidInput) => return GatewayError::InvalidInput(detail),
+        _ => {}
+    }
     match error {
         GvmError::UnsupportedCommand { .. }
         | GvmError::UnsupportedVersion(..)
@@ -101,10 +115,22 @@ fn safe_token_error(error: GvmError) -> GatewayError {
         | GvmError::CommandNotAdvertised { .. } => GatewayError::NotImplemented(detail),
         GvmError::Timeout(_) => GatewayError::GatewayTimeout(detail),
         GvmError::Request(_) => GatewayError::InvalidInput(detail),
-        GvmError::Server { status: 401, .. } => GatewayError::Unauthorized(detail),
-        GvmError::Server { status: 403, .. } => GatewayError::Forbidden(detail),
-        GvmError::Server { status: 400, .. } => GatewayError::InvalidInput(detail),
-        GvmError::Server { status: 503, .. } => GatewayError::ServiceUnavailable(detail),
+        GvmError::Server { status: 401, .. }
+        | GvmError::Parse(ParseError::ServerError { status: 401, .. }) => {
+            GatewayError::Unauthorized(detail)
+        }
+        GvmError::Server { status: 403, .. }
+        | GvmError::Parse(ParseError::ServerError { status: 403, .. }) => {
+            GatewayError::Forbidden(detail)
+        }
+        GvmError::Server { status: 400, .. }
+        | GvmError::Parse(ParseError::ServerError { status: 400, .. }) => {
+            GatewayError::InvalidInput(detail)
+        }
+        GvmError::Server { status: 503, .. }
+        | GvmError::Parse(ParseError::ServerError { status: 503, .. }) => {
+            GatewayError::ServiceUnavailable(detail)
+        }
         _ => GatewayError::BackendUnavailable(detail),
     }
 }

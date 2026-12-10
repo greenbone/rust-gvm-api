@@ -44,3 +44,39 @@ fn every_untrusted_error_text_is_discarded_not_secret_substituted() {
         assert!(!format!("{safe:?}").contains("secret"));
     }
 }
+
+#[test]
+fn typed_server_categories_are_preserved_without_exposing_backend_details() {
+    // gvmd reports expired/invalid JWTs as status 400; upstream owns the
+    // semantic distinction from ordinary malformed requests, for both wrappers.
+    for (status, message, expected) in [
+        (400, "Authentication failed", "unauthorized"),
+        (400, "invalid request access-secret", "invalid"),
+        (401, "access-secret", "unauthorized"),
+        (403, "refresh-secret", "forbidden"),
+        (503, "password-secret", "unavailable"),
+    ] {
+        for error in [
+            GvmError::Server {
+                status,
+                message: message.into(),
+            },
+            GvmError::Parse(ParseError::ServerError {
+                status,
+                message: message.into(),
+            }),
+        ] {
+            let safe = safe_token_error(error);
+            let actual = match &safe {
+                GatewayError::Unauthorized(_) => "unauthorized",
+                GatewayError::InvalidInput(_) => "invalid",
+                GatewayError::Forbidden(_) => "forbidden",
+                GatewayError::ServiceUnavailable(_) => "unavailable",
+                other => panic!("unexpected sanitized category: {other:?}"),
+            };
+            assert_eq!(actual, expected);
+            assert_eq!(safe.detail(), "backend token operation failed");
+            assert!(!format!("{safe:?}").contains(message));
+        }
+    }
+}
