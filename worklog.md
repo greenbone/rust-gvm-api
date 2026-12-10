@@ -203,3 +203,9 @@ Validation (source /workspace/api-agent-env; CARGO_TARGET_DIR=/workspace/.cache/
 - Observed published upstream #899 security follow-up 7e78a07003af2aa079f6ec5675d0f6100d22ce53; reviewed delta (lockfile, audit evidence and documentation only). Updated all five pins, lock identities and architecture guard; API independently retains patched serde_json, and does not resolve P-521. Direct worker messaging unavailable in this session.
 - Initial advisory E2E failed before tests: pinned pg-gvm registry artifact a18d9e2f0cbba7839e65547a2331ce8f984500e8c4fbe91d08f9a48036d03fa2 not found. No unrelated runtime image substitution. Final-pin regression/security verification running.
 - Final-pin all-feature suite passed (799 passed, 32 ignored), fmt and strict Clippy passed, Audit passed (five informational warnings). Found and fixed Cargo Vet audit ordering with cargo vet fmt; locked vet now passes. This corrects the earlier erroneous claim that the published initial vet store passed. No audit semantics changed.
+
+## PR #787 merged upstream dependency (2026-12-10)
+- Updated all five manifest pins, lockfile source identities and architecture guard to merged rust-gvm #899 commit ca546a9ed92145af8ec3db96c588d17e1976c92c. Current companion documentation updated; historical evidence preserved.
+- Fetched existing upstream checkout: old and merged revisions share tree d6b42029bb687ebe0a90f3a508a1b63f7566b285, so there is no upstream source delta or API behavior change.
+- Running formatting, strict all-target/all-feature workspace Clippy, all-feature workspace tests (including architecture), Audit and locked Vet. Evidence retained in /workspace/reports/jwt-787-merged/.
+- Merged-pin verification passed: 799 workspace/all-feature tests passed, 32 ignored, including 23 architecture guards; formatting, strict all-target/all-feature Clippy, Cargo Audit and locked Cargo Vet all exited 0. No live E2E claim. Publishing original PR branch and checking exact-head CI.

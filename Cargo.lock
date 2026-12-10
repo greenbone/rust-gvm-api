@@ -724,7 +724,7 @@ dependencies = [
 [[package]]
 name = "gvm-client"
 version = "0.12.0"
-source = "git+https://github.com/greenbone/rust-gvm?rev=7e78a07003af2aa079f6ec5675d0f6100d22ce53#7e78a07003af2aa079f6ec5675d0f6100d22ce53"
+source = "git+https://github.com/greenbone/rust-gvm?rev=ca546a9ed92145af8ec3db96c588d17e1976c92c#ca546a9ed92145af8ec3db96c588d17e1976c92c"
 dependencies = [
  "async-trait",
  "gvm-connection",
@@ -738,7 +738,7 @@ dependencies = [
 [[package]]
 name = "gvm-connection"
 version = "0.12.0"
-source = "git+https://github.com/greenbone/rust-gvm?rev=7e78a07003af2aa079f6ec5675d0f6100d22ce53#7e78a07003af2aa079f6ec5675d0f6100d22ce53"
+source = "git+https://github.com/greenbone/rust-gvm?rev=ca546a9ed92145af8ec3db96c588d17e1976c92c#ca546a9ed92145af8ec3db96c588d17e1976c92c"
 dependencies = [
  "async-trait",
  "gvm-protocol",
@@ -882,7 +882,7 @@ dependencies = [
 [[package]]
 name = "gvm-gmp"
 version = "0.12.0"
-source = "git+https://github.com/greenbone/rust-gvm?rev=7e78a07003af2aa079f6ec5675d0f6100d22ce53#7e78a07003af2aa079f6ec5675d0f6100d22ce53"
+source = "git+https://github.com/greenbone/rust-gvm?rev=ca546a9ed92145af8ec3db96c588d17e1976c92c#ca546a9ed92145af8ec3db96c588d17e1976c92c"
 dependencies = [
  "base64 0.23.1",
  "gvm-protocol",
@@ -896,7 +896,7 @@ dependencies = [
 [[package]]
 name = "gvm-mock-server"
 version = "0.12.0"
-source = "git+https://github.com/greenbone/rust-gvm?rev=7e78a07003af2aa079f6ec5675d0f6100d22ce53#7e78a07003af2aa079f6ec5675d0f6100d22ce53"
+source = "git+https://github.com/greenbone/rust-gvm?rev=ca546a9ed92145af8ec3db96c588d17e1976c92c#ca546a9ed92145af8ec3db96c588d17e1976c92c"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -916,7 +916,7 @@ dependencies = [
 [[package]]
 name = "gvm-protocol"
 version = "0.12.0"
-source = "git+https://github.com/greenbone/rust-gvm?rev=7e78a07003af2aa079f6ec5675d0f6100d22ce53#7e78a07003af2aa079f6ec5675d0f6100d22ce53"
+source = "git+https://github.com/greenbone/rust-gvm?rev=ca546a9ed92145af8ec3db96c588d17e1976c92c#ca546a9ed92145af8ec3db96c588d17e1976c92c"
 dependencies = [
  "quick-xml",
  "thiserror",

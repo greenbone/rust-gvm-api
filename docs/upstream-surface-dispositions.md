@@ -1,7 +1,7 @@
 # Backend JWT lifecycle addition (#786)
 
-The immutable workspace dependency additionally adopts rust-gvm PR #899 for
-backend-only JWT lifecycle support. `refresh_token` and `logout` are classified
+The immutable workspace dependency additionally adopts merged rust-gvm PR #899 at
+`ca546a9ed92145af8ec3db96c588d17e1976c92c` for backend-only JWT lifecycle support. `refresh_token` and `logout` are classified
 as **internal**: they are delegated through `BackendTokenPort`, never exposed as
 REST routes. Typed token authentication returns only the negotiated protocol
 version, not a gateway identity. See [backend JWT ownership and usage](backend-jwt.md).

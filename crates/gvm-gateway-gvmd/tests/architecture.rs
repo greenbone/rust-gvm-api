@@ -19,7 +19,7 @@ const RUST_GVM_COMPONENTS: &[&str] = &[
 const RUST_GVM_DEPENDENCY_URL: &str = "https://github.com/greenbone/rust-gvm";
 const RUST_GVM_DEPENDENCY_VERSION: &str = "0.12.0";
 // JWT lifecycle support is pinned independently of the historical release facade snapshot below.
-const RUST_GVM_DEPENDENCY_REVISION: &str = "7e78a07003af2aa079f6ec5675d0f6100d22ce53";
+const RUST_GVM_DEPENDENCY_REVISION: &str = "ca546a9ed92145af8ec3db96c588d17e1976c92c";
 // The v0.12.0 release retains the reviewed 270-helper feature-stack facade.
 // Advance the matching snapshot and disposition ledger to the release tag
 // without changing their deliberately reviewed classifications.
