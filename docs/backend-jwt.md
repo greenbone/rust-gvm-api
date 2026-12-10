@@ -18,7 +18,15 @@ Each adapter operation opens a fresh backend connection; connections are not
 registered or reused as gateway session contexts.
 
 - **Issue:** authenticate username/password using the typed backend issuance
-  capability and return a complete access/refresh pair.
+  capability; immediately query typed `get_features` on that same authenticated
+  connection. Require `ENABLE_JWT_AUTH.enabled` before interpreting token-pair
+  completeness. Explicitly disabled returns `NotImplemented` with "JWT
+  authentication is disabled on the backend"; an absent feature returns
+  `NotImplemented` with "backend does not advertise JWT authentication". Discovery
+  failures retain their sanitized error category with "backend JWT feature
+  discovery failed", not a false disabled result. Only then return a complete
+  access/refresh pair. Failed login never probes. A typed parse failure during
+  authentication cannot proceed to discovery.
 - **Authenticate:** authenticate a backend access token and return only the GMP
   protocol version, not a REST session or a persistent connection.
 - **Refresh:** consume the old pair and return a complete replacement on success.
@@ -100,3 +108,11 @@ This minimal example propagates errors; it is not a guaranteed cleanup strategy.
 If authentication fails after issuance, dropping the pair does not revoke its
 backend refresh session. Applications must choose an explicit lifecycle policy
 and account for uncertain network effects without assuming access-JWT logout.
+
+## Planned browser transport
+
+The approved two-cookie design is documented separately in
+[the browser contract](../spec/rest-api/browser-jwt.md) and
+[ADR 0001](decisions/0001-browser-jwt-cookies.md). It is not exposed by this backend
+capability. Typed verified-principal support is required before reconstructing
+user-owned gateway resource/job contexts from cookies without login-bound state.
