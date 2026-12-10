@@ -9,7 +9,7 @@ use gvm_client::GmpClient;
 use gvm_connection::UnixSocketConnection;
 use gvm_gateway_domain::{BackendTokenPair, BackendTokenPort, GatewayError};
 use gvm_gateway_gvmd::GvmdAdapter;
-use gvm_gmp::commands::authentication::AuthenticateRequest;
+use gvm_gmp::{commands::authentication::AuthenticateRequest, GmpRequestCodec};
 use gvm_mock_server::{Fault, FaultKind, GmpVersion, MockGmpServer, ResourceStore, ServerMode};
 
 // Fixture-mode discovery advertises support for issuance tests. Stateful mode
@@ -633,6 +633,14 @@ async fn enabled_issuance_discovers_features_on_same_connection_immediately_afte
             .map(|entry| entry.command_name())
             .collect::<Vec<_>>(),
         ["get_version", "authenticate", "get_features"]
+    );
+    // Fixture success must not hide a missing issuance flag or altered credentials.
+    // Use the upstream typed codec: no local GMP construction or parsing.
+    let mut expected = AuthenticateRequest::new("admin", "password-secret");
+    expected.request_token = Some(true);
+    assert!(
+        history[1].raw_xml() == expected.encode(gvm_gmp::GmpVersion(22, 7)).unwrap(),
+        "issuance must request tokens with the exact supplied credentials"
     );
     assert!(history
         .iter()

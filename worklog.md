@@ -231,3 +231,8 @@ Validation (source /workspace/api-agent-env; CARGO_TARGET_DIR=/workspace/.cache/
 - E2E preflight: localhost gateway readiness connection refused; Docker client cannot reach unix:///var/run/docker.sock. No local compose-backed runtime or live gvmd browser qualification is available; no host/runtime changes attempted. E2E evidence inventory passes (46 tests); unignored E2E crate checks are included in workspace suite.
 - Final workspace/all-feature tests passed, including architecture, legacy REST/Basic/session/job and the new discovery regressions; fmt and strict workspace/all-target/all-feature Clippy passed. Exact counts and logs retained with task evidence.
 - Publication preflight changed the base decision: live GitHub now verifies PR787 MERGED at 2643023301494a8e41827cefc0625c322abe0b3e (2026-12-10T13:29:48Z). Fetched main; its tree is byte-identical to original f699b7f task base. Will replay only this task's commits on main and publish a normal PR, not duplicate predecessor changes or merge anything.
+
+## PR #790 issuance regression follow-up
+- Restored the fixture issuance request assertion using upstream AuthenticateRequest/GmpRequestCodec: captured bytes must match request_token=true and exact supplied username/password. No local GMP parsing/construction or production changes; failure output deliberately omits credential bytes.
+- Local verification passed: all 15 backend-token integration tests, cargo fmt --all -- --check, strict workspace/all-target/all-feature Clippy, and git diff --check. Browser implementation remains blocked on open rust-gvm#901 (typed verified principal); no upstream implementation authorized.
+- Publishing this test-only correction to the same PR; exact-head CI and scoped output cleanup follow.
