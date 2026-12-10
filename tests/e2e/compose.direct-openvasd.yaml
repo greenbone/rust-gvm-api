@@ -46,7 +46,7 @@ services:
 
   pg-gvm-migrator:
     <<: *direct-profile
-    image: registry.community.greenbone.net/community/pg-gvm-migrator:stable@sha256:8fc1cc11cac0481674527e01ec7610a8195110cf117d700bd47fe3af7012b34d
+    image: registry.community.greenbone.net/community/pg-gvm-migrator:stable@sha256:c46ff32b25a94c1ce8040183d2ae7c3ce5cee700a2388e89457c3170d0a348a7
     volumes:
       - psql_data_vol:/var/lib/postgresql
       - psql_socket_vol:/var/run/postgresql
