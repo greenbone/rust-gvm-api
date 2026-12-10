@@ -1,6 +1,17 @@
-# Adopted rust-gvm v0.12.0 baseline
+# Backend JWT lifecycle addition (#786)
 
-All five workspace components now pin immutable rust-gvm v0.12.0 commit
+The immutable workspace dependency additionally adopts merged rust-gvm PR #899 at
+`ca546a9ed92145af8ec3db96c588d17e1976c92c` for backend-only JWT lifecycle support. `refresh_token` and `logout` are classified
+as **internal**: they are delegated through `BackendTokenPort`, never exposed as
+REST routes. Typed token authentication returns only the negotiated protocol
+version, not a gateway identity. See [backend JWT ownership and usage](backend-jwt.md).
+The release-tag inventory below remains a historical v0.12.0 baseline; it does
+not include these two later helpers. The dependency revision is enforced
+separately by the architecture test and the workspace manifest.
+
+# Historical adopted rust-gvm v0.12.0 baseline
+
+The release inventory was adopted at immutable rust-gvm v0.12.0 commit
 `ab437cfaab51b636b0ef69bddde09103dbb16b92`. The published release retains the
 reviewed 270-helper feature-stack facade. AD verification/discovery helpers are
 exposed through the #727–728 REST slices; inventory-token retrieval is exposed

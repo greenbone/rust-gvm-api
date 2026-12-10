@@ -9,6 +9,7 @@
 mod active_directory;
 mod agents;
 mod alerts;
+mod backend_tokens;
 mod common;
 mod credentials;
 mod error;
@@ -38,6 +39,7 @@ mod time;
 pub use active_directory::*;
 pub use agents::*;
 pub use alerts::*;
+pub use backend_tokens::{BackendTokenPair, BackendTokenPort};
 pub use common::*;
 pub use credentials::*;
 pub use error::*;

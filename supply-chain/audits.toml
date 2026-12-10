@@ -67,6 +67,12 @@ criteria = "safe-to-deploy"
 delta = "1.0.151 -> 1.0.154"
 notes = "Reviewed exact source and unchanged build.rs delta: no unsafe change. Fixes preserve -0 token classification, non-finite f32 conversion, and invalid UTF-8 error positions; preserve_order now permits no_std via optional foldhash, which is not activated or added to this lockfile."
 
+[[audits.serde_json]]
+who = "Agent: b02-agent-035 (AI-assisted source review)"
+criteria = "safe-to-deploy"
+delta = "1.0.154 -> 1.0.157"
+notes = "Reviewed the published-crate source delta, including raw-value validation and its iterative nesting rejection, bool map-key UTF-8 preservation, arbitrary-precision float round trips, and whole-write Display buffering. RawValue transmute paths now validate untrusted input before conversion; already-validated paths retain their existing invariants. Buffer bounds and whole UTF-8 write boundaries are preserved. Reviewed upstream regressions for fake/nested raw values, multibyte map keys and Display boundaries. The build script writes only fixed generated Rust modules under Cargo OUT_DIR from Cargo package metadata. No runtime dependency, network, process execution or installation capability was added. This delta extends the existing audited baseline; it is not a new whole-crate audit. Resolves RUSTSEC-2026-0649, -0650 and -0659. Gateway all-feature tests exercise the resolved version."
+
 [[audits.serde_spanned]]
 who = "rust-gvm-api security review"
 criteria = "safe-to-deploy"
