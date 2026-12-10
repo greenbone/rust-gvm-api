@@ -18,8 +18,8 @@ const RUST_GVM_COMPONENTS: &[&str] = &[
 // v0.12.0 release commit.
 const RUST_GVM_DEPENDENCY_URL: &str = "https://github.com/greenbone/rust-gvm";
 const RUST_GVM_DEPENDENCY_VERSION: &str = "0.12.0";
-// File-search write support is pinned independently of the release facade snapshot below.
-const RUST_GVM_DEPENDENCY_REVISION: &str = "5b723fadc53660e7eafb642a13a5877b76b93558";
+// JWT lifecycle support is pinned independently of the historical release facade snapshot below.
+const RUST_GVM_DEPENDENCY_REVISION: &str = "789a25cf3c64dfaad1e063db04e6b9055bd145d6";
 // The v0.12.0 release retains the reviewed 270-helper feature-stack facade.
 // Advance the matching snapshot and disposition ledger to the release tag
 // without changing their deliberately reviewed classifications.
@@ -1696,4 +1696,26 @@ fn format_findings(findings: &[&Finding]) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+#[test]
+fn backend_jwt_capability_uses_typed_commands_without_session_registration() {
+    // JWT credentials are not REST sessions: guard the separate fresh-client
+    // adapter and the unchanged legacy disconnect-only implementation.
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let adapter = fs::read_to_string(root.join("src/gvmd_adapter/backend_tokens.rs")).unwrap();
+    for typed in [
+        "AuthenticateRequest::",
+        "RefreshTokenRequest::new",
+        "LogoutRequest::with_tokens",
+        ".refresh_token(",
+        ".logout(",
+    ] {
+        assert!(adapter.contains(typed), "missing typed delegation: {typed}");
+    }
+    assert!(!adapter.contains("self.sessions"));
+    assert!(!adapter.contains("connect_authenticated_client"));
+    let legacy = fs::read_to_string(root.join("src/gvmd_adapter/ports/auth.rs")).unwrap();
+    assert!(!legacy.contains(".logout("));
+    assert!(!legacy.contains("revoke_backend_tokens"));
 }

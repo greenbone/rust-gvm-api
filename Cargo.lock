@@ -724,7 +724,7 @@ dependencies = [
 [[package]]
 name = "gvm-client"
 version = "0.12.0"
-source = "git+https://github.com/greenbone/rust-gvm?rev=5b723fadc53660e7eafb642a13a5877b76b93558#5b723fadc53660e7eafb642a13a5877b76b93558"
+source = "git+https://github.com/greenbone/rust-gvm?rev=789a25cf3c64dfaad1e063db04e6b9055bd145d6#789a25cf3c64dfaad1e063db04e6b9055bd145d6"
 dependencies = [
  "async-trait",
  "gvm-connection",
@@ -738,7 +738,7 @@ dependencies = [
 [[package]]
 name = "gvm-connection"
 version = "0.12.0"
-source = "git+https://github.com/greenbone/rust-gvm?rev=5b723fadc53660e7eafb642a13a5877b76b93558#5b723fadc53660e7eafb642a13a5877b76b93558"
+source = "git+https://github.com/greenbone/rust-gvm?rev=789a25cf3c64dfaad1e063db04e6b9055bd145d6#789a25cf3c64dfaad1e063db04e6b9055bd145d6"
 dependencies = [
  "async-trait",
  "gvm-protocol",
@@ -882,7 +882,7 @@ dependencies = [
 [[package]]
 name = "gvm-gmp"
 version = "0.12.0"
-source = "git+https://github.com/greenbone/rust-gvm?rev=5b723fadc53660e7eafb642a13a5877b76b93558#5b723fadc53660e7eafb642a13a5877b76b93558"
+source = "git+https://github.com/greenbone/rust-gvm?rev=789a25cf3c64dfaad1e063db04e6b9055bd145d6#789a25cf3c64dfaad1e063db04e6b9055bd145d6"
 dependencies = [
  "base64 0.23.1",
  "gvm-protocol",
@@ -896,7 +896,7 @@ dependencies = [
 [[package]]
 name = "gvm-mock-server"
 version = "0.12.0"
-source = "git+https://github.com/greenbone/rust-gvm?rev=5b723fadc53660e7eafb642a13a5877b76b93558#5b723fadc53660e7eafb642a13a5877b76b93558"
+source = "git+https://github.com/greenbone/rust-gvm?rev=789a25cf3c64dfaad1e063db04e6b9055bd145d6#789a25cf3c64dfaad1e063db04e6b9055bd145d6"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -916,7 +916,7 @@ dependencies = [
 [[package]]
 name = "gvm-protocol"
 version = "0.12.0"
-source = "git+https://github.com/greenbone/rust-gvm?rev=5b723fadc53660e7eafb642a13a5877b76b93558#5b723fadc53660e7eafb642a13a5877b76b93558"
+source = "git+https://github.com/greenbone/rust-gvm?rev=789a25cf3c64dfaad1e063db04e6b9055bd145d6#789a25cf3c64dfaad1e063db04e6b9055bd145d6"
 dependencies = [
  "quick-xml",
  "thiserror",
@@ -2371,9 +2371,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",

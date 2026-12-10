@@ -9,6 +9,7 @@
 mod active_directory;
 mod agents;
 mod alerts;
+mod backend_tokens;
 mod credentials;
 mod feeds;
 mod identity;
@@ -32,6 +33,7 @@ mod lib_test;
 #[cfg(test)]
 mod test_support;
 
+pub use backend_tokens::BackendTokenService;
 pub use jobs::JobReaper;
 pub use service::{GatewayPorts, GatewayService};
 pub use session::SessionReaper;
