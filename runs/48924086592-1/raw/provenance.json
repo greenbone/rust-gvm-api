@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "gateway": {
+    "sourceRevision": "2643023301494a8e41827cefc0625c322abe0b3e",
+    "image": "local/gvm-gateway:direct-openvasd",
+    "imageDigest": "sha256:764a0736c4c411c2d40cf4e1bab0a5459e5277f7fdff41978c11dfb8781b2d7d"
+  },
+  "gvmd": {
+    "sourceRevision": "10e702cba57a83a32eb01d0ee2c6318c4c6dc437",
+    "image": "ghcr.io/greenbone/gvmd:all-features-26.43.0@sha256:ad4428c3a6270065a5f7a5a4c189fe2834920fc4b281bda5bfce42fbf7457aee",
+    "imageDigest": "sha256:cda04510feec13c88dd5adfa7ef5096d2e6aaed53252adcb13e16fbf83c366e0"
+  },
+  "scanner": {
+    "sourceRevision": "141e9cb57e786572178f4352c995e0b43b463bf5",
+    "image": "ghcr.io/greenbone/gvm-openapi-emulator:edge@sha256:296d6ee3a3752071f840995d7df3f260f19d281d5014bd5a604f2dd26871c0c9",
+    "imageDigest": "sha256:c5f69d59deeafafba12c5af6657bfd5048c92cdffb73ddd67887233db740a6e1"
+  },
+  "feedData": [
+    {
+      "name": "vulnerability-tests",
+      "revision": "registry.community.greenbone.net/community/vulnerability-tests:latest@sha256:f1e46bf1fa08f988542c5a78457ef94e7295f8288e835c3b2366d542c5e1fd37"
+    },
+    {
+      "name": "data-objects",
+      "revision": "registry.community.greenbone.net/community/data-objects:latest@sha256:4b3502ba9ed3d3d14c2254bbc51c3838903735589994e2e75b5ec82a5e6895fb"
+    },
+    {
+      "name": "report-formats",
+      "revision": "registry.community.greenbone.net/community/report-formats:latest@sha256:d12bcf2f0bf934a9dfa8b204f5bf9816b838226942d451cc14f892108bee0cf9"
+    },
+    {
+      "name": "gpg-data",
+      "revision": "registry.community.greenbone.net/community/gpg-data:latest@sha256:a77ed07a7ec9111aaab272c5434199f8ce07cfa57347488bc59dd2c9059fd228"
+    },
+    {
+      "name": "notus-data",
+      "revision": "registry.community.greenbone.net/community/notus-data:latest@sha256:d9902ffdeff83bf9a32b31ab26e44069b9288e615ea8983417d2b3c1360d67e8"
+    }
+  ],
+  "fixtures": [
+    {
+      "name": "tests/e2e/compose.direct-openvasd.yaml",
+      "revision": "sha256:14186e2cf558e057c68674d6649754f2f6166291aec4b160305705ae40c9d827"
+    },
+    {
+      "name": "GVM_GATEWAY_E2E_TARGET_HOST",
+      "revision": "e2e-target"
+    },
+    {
+      "name": "scanner-backend-identity",
+      "revision": "openvasd-backend"
+    },
+    {
+      "name": "synthetic-target-identity",
+      "revision": "e2e-target"
+    },
+    {
+      "name": "synthetic-target-image",
+      "revision": "sha256:6769dc3a703c719c1d2756bda113659be28ae16cf0da58dd5fd823d6b9a050ea"
+    },
+    {
+      "name": "tests/e2e/evidence/direct-openvasd-pins.json",
+      "revision": "sha256:2f4bc1c5214aaa19c2ec50d9b0e9d6a188496c35a68edd18dcea51369d58ef07"
+    },
+    {
+      "name": "gvm-openapi-emulator/examples/openvasd/swagger.json",
+      "revision": "sha256:c57e15573b66d6fdba29a5378865f2029c6ea5e7a64e4dda640f68f793e0b825"
+    },
+    {
+      "name": "gvm-openapi-emulator/examples/openvasd",
+      "revision": "sha256:0d2c5af7d064ea244cbb7cda252e4dea706b347983c952f7c08a6eff3f481146"
+    },
+    {
+      "name": "tests/e2e-harness",
+      "revision": "sha256:61080a6aaf08ce47db95b5193f745d88e3c4f98d83c9028bba0555292758df01"
+    }
+  ],
+  "apiContract": {
+    "name": "spec/rest-api/openapi.yaml",
+    "revision": "sha256:c8a378773dfced0fbb7852f336a1b096ef0dec8453ab56802f902c851ed1ad28"
+  },
+  "composeSha256": "14186e2cf558e057c68674d6649754f2f6166291aec4b160305705ae40c9d827",
+  "runner": {
+    "os": "Linux",
+    "architecture": "X64",
+    "image": "ubuntu24:20261129.29.1"
+  },
+  "harnessRevision": "2643023301494a8e41827cefc0625c322abe0b3e"
+}

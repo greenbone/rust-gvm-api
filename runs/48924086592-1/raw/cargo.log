@@ -1,0 +1,261 @@
+[1m[33mwarning[0m[1m: unused workspace dependency `tower-http`[0m
+  [1m[94m--> [0mCargo.toml:44:1
+   [1m[94m|[0m
+[1m[94m44[0m [1m[94m|[0m tower-http = { version = "0.6.11", features = ["trace"] }
+   [1m[94m|[0m [1m[33m^^^^^^^^^^[0m
+   [1m[94m|[0m
+   [1m[94m= [0m[1mnote[0m: `cargo::unused_workspace_dependencies` is set to `warn` by default
+[1m[96mhelp[0m: consider removing the workspace dependency `tower-http`
+[1m[33mwarning[0m: workspace (manifest) generated 1 warning
+[1m[92m   Compiling[0m gvm-gateway-e2e v0.8.2 (/home/runner/work/rust-gvm-api/rust-gvm-api/tests/e2e)
+[1m[92m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 9.93s
+[1m[92m     Running[0m unittests src/lib.rs (target/debug/build/gvm-gateway-e2e/7ea240ac2b2a0478/out/gvm_gateway_e2e-7ea240ac2b2a0478)
+
+running 12 tests
+test harness::config_test::shadow_identity_guard_accepts_separate_services_and_the_osp_default ... ok
+test harness::config_test::shadow_identity_guard_rejects_backend_target_conflation ... ok
+test harness::dto_test::credential_store_deserializes_optional_capability_fields ... ok
+test harness::dto_test::epss_deserializes_the_flat_public_selection_contract ... ok
+test harness::dto_test::identity_meta_deserializes_name_only_owner_shape ... ok
+test harness::dto_test::identity_owner_remains_distinct_from_generic_resource_refs ... ok
+test harness::dto_test::report_operating_system_summary_deserializes_the_live_gvmd_shape ... ok
+test harness::dto_test::scan_result_qod_deserializes_complete_partial_and_absent_shapes ... ok
+test harness::dto_test::summary_nvt_reference_accepts_open_type_discriminators ... ok
+test harness::dto_test::summary_nvt_reference_rejects_epss ... ok
+test harness::resources::discovery_test::direct_openvasd_prefers_the_populated_exact_discovery_config ... ok
+test harness::resources::discovery_test::osp_selection_preserves_the_host_discovery_preference ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests src/bin/agent-control-scenario-proxy.rs (target/debug/build/gvm-gateway-e2e/607f8ae9c428fe2d/out/agent_control_scenario_proxy-607f8ae9c428fe2d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m unittests src/bin/enterprise-feature-preflight.rs (target/debug/build/gvm-gateway-e2e/df38112d0806fa39/out/enterprise_feature_preflight-df38112d0806fa39)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m tests/rest_auth.rs (target/debug/build/gvm-gateway-e2e/039c8fe95ed85303/out/rest_auth-039c8fe95ed85303)
+
+running 3 tests
+test rest_auth_contract_rejects_invalid_and_invalidated_sessions ... gateway ready: {"status":"ready"}
+ok
+test rest_request_scoped_basic_auth_lists_targets_without_persistent_session ... gateway ready: {"status":"ready"}
+ok
+test rest_session_lifecycle_exposes_location_and_session_details ... gateway ready: {"status":"ready"}
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+
+[1m[92m     Running[0m tests/rest_automation_resources.rs (target/debug/build/gvm-gateway-e2e/57c4d884d613e738/out/rest_automation_resources-57c4d884d613e738)
+
+running 2 tests
+test rest_automation_alert_lifecycle_creates_reads_lists_and_deletes ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+ok
+test rest_automation_schedule_lifecycle_creates_reads_lists_and_deletes ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+
+[1m[92m     Running[0m tests/rest_bootstrap.rs (target/debug/build/gvm-gateway-e2e/240169c3b05c078d/out/rest_bootstrap-240169c3b05c078d)
+
+running 2 tests
+test rest_bootstrap_public_endpoints_report_live_ready_versioned_gateway ... gateway ready: {"status":"ready"}
+ok
+test rest_system_timezones_returns_backend_catalog ... gateway ready: {"status":"ready"}
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+[1m[92m     Running[0m tests/rest_compliance_audit.rs (target/debug/build/gvm-gateway-e2e/cd67e8654879e258/out/rest_compliance_audit-cd67e8654879e258)
+
+running 1 test
+test rest_compliance_runs_audit_lifecycle_and_keeps_usage_scoped ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+listed 7 compliance policies
+created audit nightly-compliance-audit-1797047143069560712 (d6d9965a-45a1-43c6-a34f-51191121c196) from policy 0362e8f6-d7cc-4a12-8768-5f2406713860
+correlated direct OpenVASD scan b1efc52b-56d0-4032-9edc-160e0c00613b to target e2e-target and scenario success
+started audit d6d9965a-45a1-43c6-a34f-51191121c196; report b1efc52b-56d0-4032-9edc-160e0c00613b
+audit d6d9965a-45a1-43c6-a34f-51191121c196 status=Requested currentReport=Some("b1efc52b-56d0-4032-9edc-160e0c00613b") lastReport=None
+audit d6d9965a-45a1-43c6-a34f-51191121c196 status=Done currentReport=None lastReport=Some("b1efc52b-56d0-4032-9edc-160e0c00613b")
+compliance report b1efc52b-56d0-4032-9edc-160e0c00613b scanEnd=Some("2026-12-12T03:45:44Z") resultCount=None
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.48s
+
+[1m[92m     Running[0m tests/rest_cross_cutting.rs (target/debug/build/gvm-gateway-e2e/14ad4cf6b3fb8f17/out/rest_cross_cutting-14ad4cf6b3fb8f17)
+
+running 1 test
+test rest_cross_cutting_headers_are_present_on_success_and_problem_responses ... gateway ready: {"status":"ready"}
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+[1m[92m     Running[0m tests/rest_discovery_scan.rs (target/debug/build/gvm-gateway-e2e/aa4e9230bcbdf72a/out/rest_discovery_scan-aa4e9230bcbdf72a)
+
+running 4 tests
+test rest_discovery_lifecycle_completes_scan_and_links_report ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+selected discovery scan config Discovery (8715c877-47a0-438d-98a3-27c7a6ab2196)
+selected scanner OpenVAS Default (08b69003-5fc2-4037-a479-93b440211c73)
+selected port list All IANA assigned TCP (33d0cd82-57c6-11e1-8ed1-406186ea4fc5)
+created target nightly-discovery-target-1797047153621926595 (1e444114-260c-42cb-89fe-320f8def5b28) for host(s) e2e-target
+created task nightly-discovery-task-1797047153634472579 (8cfde34e-df6d-4a49-b732-16668a9243ce)
+correlated direct OpenVASD scan 2a5d3799-6dde-41f9-bd13-0eb17ef6182f to target e2e-target and scenario success
+started task 8cfde34e-df6d-4a49-b732-16668a9243ce; report 2a5d3799-6dde-41f9-bd13-0eb17ef6182f
+task 8cfde34e-df6d-4a49-b732-16668a9243ce status=Requested currentReport=Some("2a5d3799-6dde-41f9-bd13-0eb17ef6182f") lastReport=None
+task 8cfde34e-df6d-4a49-b732-16668a9243ce status=Done currentReport=None lastReport=Some("2a5d3799-6dde-41f9-bd13-0eb17ef6182f")
+report 2a5d3799-6dde-41f9-bd13-0eb17ef6182f scanEnd=Some("2026-12-12T03:45:54Z") resultCount=Some(ResultCount { total: Some(7), high: Some(0), medium: Some(0), low: Some(0), log: Some(7), debug: None, false_positive: Some(0) })
+report results page=1 perPage=25 total=7 items=7
+ok
+test rest_discovery_lifecycle_creates_lists_and_deletes_target ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+selected discovery scan config Discovery (8715c877-47a0-438d-98a3-27c7a6ab2196)
+selected scanner OpenVAS Default (08b69003-5fc2-4037-a479-93b440211c73)
+selected port list All IANA assigned TCP (33d0cd82-57c6-11e1-8ed1-406186ea4fc5)
+created target nightly-discovery-target-1797047194310535263 (82f0be25-6edf-46c7-8c2f-2cfbc3db74bc) for host(s) e2e-target
+ok
+test rest_discovery_lifecycle_creates_lists_and_deletes_task ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+selected discovery scan config Discovery (8715c877-47a0-438d-98a3-27c7a6ab2196)
+selected scanner OpenVAS Default (08b69003-5fc2-4037-a479-93b440211c73)
+selected port list All IANA assigned TCP (33d0cd82-57c6-11e1-8ed1-406186ea4fc5)
+created target nightly-discovery-target-1797047194659459501 (deb41876-c197-4415-97dc-4806c1849cb5) for host(s) e2e-target
+created task nightly-discovery-task-1797047194671746364 (ed8c2026-0da0-44fc-82f5-12855e0a783f)
+ok
+test rest_discovery_task_actions_reject_non_stopped_resume_and_accept_idle_stop ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+selected discovery scan config Discovery (8715c877-47a0-438d-98a3-27c7a6ab2196)
+selected scanner OpenVAS Default (08b69003-5fc2-4037-a479-93b440211c73)
+selected port list All IANA assigned TCP (33d0cd82-57c6-11e1-8ed1-406186ea4fc5)
+created target nightly-discovery-target-1797047195016390132 (52a9ddd4-bc55-429c-a13c-cc7d70ce348c) for host(s) e2e-target
+created task nightly-discovery-task-1797047195028891330 (096628e7-af4a-4bd4-b633-239c5b4c160d)
+ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 41.61s
+
+[1m[92m     Running[0m tests/rest_enterprise_agent_control.rs (target/debug/build/gvm-gateway-e2e/6aff4d24ec406ed5/out/rest_enterprise_agent_control-6aff4d24ec406ed5)
+
+running 1 test
+test rest_enterprise_agent_control_lifecycle_is_repeatable_and_fail_closed ... enterprise Agent Control profile not selected; contract not run
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m tests/rest_identity_admin.rs (target/debug/build/gvm-gateway-e2e/8437fce1b4117461/out/rest_identity_admin-8437fce1b4117461)
+
+running 4 tests
+test rest_identity_admin_catalogs_list_and_read_resources ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+ok
+test rest_identity_admin_routes_reject_missing_and_invalid_auth ... gateway ready: {"status":"ready"}
+ok
+test rest_identity_group_lifecycle_creates_reads_lists_and_deletes ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+ok
+test rest_identity_user_settings_list_and_read_current_user_setting ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.95s
+
+[1m[92m     Running[0m tests/rest_live_mutations.rs (target/debug/build/gvm-gateway-e2e/84cae03420cd9e41/out/rest_live_mutations-84cae03420cd9e41)
+
+running 6 tests
+test live_mutation_requests_use_public_camel_case_shapes_and_redact_external_references ... ok
+test preference_mutation_name_preserves_nvt_identity ... ok
+test preference_mutation_prefers_alternatives_and_derives_safe_entry_values ... ok
+test rest_credential_store_live_mutations_follow_capability_matrix ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+credential-store capability branch: exact HTTP 501 not_implemented
+ok
+test rest_scan_config_live_mutations_replace_read_back_restore_and_delete ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+ok
+test stable_store_selection_honors_fixture_id_and_rejects_unaddressable_entries ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+[1m[92m     Running[0m tests/rest_negative_contract.rs (target/debug/build/gvm-gateway-e2e/1a2c23169cafd41c/out/rest_negative_contract-1a2c23169cafd41c)
+
+running 1 test
+test rest_negative_contract_returns_problem_responses ... gateway ready: {"status":"ready"}
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+[1m[92m     Running[0m tests/rest_openvasd_fault_mapping.rs (target/debug/build/gvm-gateway-e2e/b5b194c5463fe977/out/rest_openvasd_fault_mapping-b5b194c5463fe977)
+
+running 1 test
+test rest_openvasd_faults_have_bounded_gateway_mappings ... fault scenario not selected; explicit shadow fault invocations own this contract
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[1m[92m     Running[0m tests/rest_report_import.rs (target/debug/build/gvm-gateway-e2e/856cd1ee31721605/out/rest_report_import-856cd1ee31721605)
+
+running 1 test
+test rest_report_import_lifecycle_creates_reads_and_cleans_up ... gateway ready: {"status":"ready"}
+task 00c64035-b01b-4bb4-b314-ba9889184673 status=Running currentReport=Some("3e2435ef-2089-4f7d-b151-ee3d4f9b11d5") lastReport=None
+task 00c64035-b01b-4bb4-b314-ba9889184673 status=Done currentReport=None lastReport=Some("3e2435ef-2089-4f7d-b151-ee3d4f9b11d5")
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.19s
+
+[1m[92m     Running[0m tests/rest_supporting_resources.rs (target/debug/build/gvm-gateway-e2e/1312e3c7197ccef1/out/rest_supporting_resources-1312e3c7197ccef1)
+
+running 6 tests
+test rest_supporting_catalogs_list_and_read_resources ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+gvmd did not expose credential stores on 2026-08-28; covered documented 501 capability-absence contract instead of a concrete store list
+cve catalog is empty; deepest boundary reached is list/pagination contract
+cpe catalog is empty; deepest boundary reached is list/pagination contract
+cert-bund advisory catalog is empty; deepest boundary reached is list/pagination contract
+dfn-cert advisory catalog is empty; deepest boundary reached is list/pagination contract
+filter catalog is empty; skipping item read assertion
+tag catalog is empty; skipping item read assertion
+note catalog is empty; skipping item read assertion
+override catalog is empty; skipping item read assertion
+operating-system catalog is empty; skipping item read assertion
+ok
+test rest_supporting_credential_lifecycle_creates_reads_lists_and_deletes ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+ok
+test rest_supporting_port_list_lifecycle_creates_reads_lists_and_deletes ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+ok
+test rest_supporting_scan_config_lifecycle_copies_updates_and_deletes ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+ok
+test rest_supporting_triage_resource_lifecycle_mutates_notes_and_overrides ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+correlated direct OpenVASD scan a1a7dbc0-fa17-40c5-a15d-d99afa77f3c3 to target e2e-target and scenario success
+task 8f6bb5be-bfe9-42f9-a7a9-95710ed48652 status=Requested currentReport=Some("a1a7dbc0-fa17-40c5-a15d-d99afa77f3c3") lastReport=None
+task 8f6bb5be-bfe9-42f9-a7a9-95710ed48652 status=Done currentReport=None lastReport=Some("a1a7dbc0-fa17-40c5-a15d-d99afa77f3c3")
+ok
+test rest_supporting_triage_resources_filter_on_completed_scan_context ... gateway ready: {"status":"ready"}
+created session; gmpVersion=22.8 expiresIn=300s
+correlated direct OpenVASD scan babf4753-b7b7-42ce-916f-b00868e686f3 to target e2e-target and scenario success
+task 81fc0696-d2b8-4e64-8ca5-d958c8779eed status=Requested currentReport=Some("babf4753-b7b7-42ce-916f-b00868e686f3") lastReport=None
+task 81fc0696-d2b8-4e64-8ca5-d958c8779eed status=Done currentReport=None lastReport=Some("babf4753-b7b7-42ce-916f-b00868e686f3")
+host catalog is empty even after a completed discovery scan; skipping item read assertion
+completed scan produced no note resources; deepest boundary reached is filtered list/read contract on task-scoped triage context
+completed scan produced no override resources; deepest boundary reached is filtered list/read contract on task-scoped triage context
+ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.32s
+
+[1m[92m     Running[0m tests/rest_update_resources.rs (target/debug/build/gvm-gateway-e2e/a5a0589134a8ba32/out/rest_update_resources-a5a0589134a8ba32)
+
+running 1 test
+test rest_update_resource_lifecycles_preserve_ids_and_changed_fields ... gateway ready: {"status":"ready"}
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
