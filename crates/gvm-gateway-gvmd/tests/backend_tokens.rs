@@ -5,7 +5,9 @@ use std::{
     time::Duration,
 };
 
-use gvm_gateway_domain::{BackendTokenPair, BackendTokenPort, GatewayError};
+use gvm_gateway_domain::{
+    BackendTokenPair, BackendTokenPort, BackendTokenRefreshOptions, GatewayError,
+};
 use gvm_gateway_gvmd::GvmdAdapter;
 use gvm_mock_server::{Fault, FaultKind, GmpVersion, MockGmpServer, ResourceStore, ServerMode};
 
@@ -242,7 +244,13 @@ async fn backend_status_errors_are_sanitized_and_never_retried() {
     // Status text is untrusted: credentials echoed there cannot reach either
     // error details or Debug errors. Each lifecycle operation is attempted once.
     for code in [400, 401, 403, 500, 503] {
-        for command in ["authenticate", "refresh_token", "logout"] {
+        for (command, renew) in [
+            ("authenticate", None),
+            ("refresh_token", None),
+            ("refresh_token", Some(false)),
+            ("refresh_token", Some(true)),
+            ("logout", None),
+        ] {
             let server = MockGmpServer::builder()
                 .mode(ServerMode::Stateful)
                 .version(GmpVersion::V22_7)
@@ -265,7 +273,10 @@ async fn backend_status_errors_are_sanitized_and_never_retried() {
                     .issue_backend_tokens("admin", "password-secret")
                     .await
                     .unwrap_err(),
-                "refresh_token" => adapter.refresh_backend_tokens(pair).await.unwrap_err(),
+                "refresh_token" => adapter
+                    .refresh_backend_tokens_with_options(pair, BackendTokenRefreshOptions { renew })
+                    .await
+                    .unwrap_err(),
                 _ => adapter.revoke_backend_tokens(pair).await.unwrap_err(),
             };
             assert!(!format!("{} {error:?}", error.detail()).contains("secret"));
@@ -340,7 +351,12 @@ async fn cancelled_issuance_disposes_transport_without_retaining_a_session() {
 async fn cancelled_consuming_operations_close_clients_without_retry_or_recovery() {
     // Cancellation after dispatch may orphan a rotated pair or leave uncertain
     // revocation. Never resurrect the input pair or start a cleanup/retry task.
-    for command in ["refresh_token", "logout"] {
+    for (command, renew) in [
+        ("refresh_token", None),
+        ("refresh_token", Some(false)),
+        ("refresh_token", Some(true)),
+        ("logout", None),
+    ] {
         let server = MockGmpServer::builder()
             .mode(ServerMode::Stateful)
             .version(GmpVersion::V22_7)
@@ -362,7 +378,10 @@ async fn cancelled_consuming_operations_close_clients_without_retry_or_recovery(
         let worker = adapter.clone();
         let task = tokio::spawn(async move {
             if command == "refresh_token" {
-                worker.refresh_backend_tokens(pair).await.map(drop)
+                worker
+                    .refresh_backend_tokens_with_options(pair, BackendTokenRefreshOptions { renew })
+                    .await
+                    .map(drop)
             } else {
                 worker.revoke_backend_tokens(pair).await
             }
@@ -383,6 +402,78 @@ async fn cancelled_consuming_operations_close_clients_without_retry_or_recovery(
         assert_disposed(&server).await;
         assert_pre_auth_only(&server, command);
         assert!(format!("{adapter:?}").contains("session_count: Some(0)"));
+        server.shutdown().await;
+    }
+}
+
+/// Omission is not serialized as true: observe the exact upstream-generated
+/// request while a controllable backend clock distinguishes rotation and renewal.
+#[tokio::test]
+async fn renewal_modes_forward_exact_wire_and_return_backend_deadline() {
+    use gvm_gmp::{commands::authentication::RefreshTokenRequest, GmpRequestCodec};
+
+    for renew in [None, Some(false), Some(true)] {
+        let (adapter, server, store) = setup().await;
+        let original = issue(&adapter).await;
+        let old_expiry = original.refresh_expires_at();
+        let old_access = original.access_token().to_owned();
+        let old_refresh = original.refresh_token().to_owned();
+        // Access is expired, while the refresh session remains valid.
+        store.advance_token_clock(61);
+        let mut expected = RefreshTokenRequest::new(&old_access, &old_refresh);
+        expected.renew = renew;
+        server.clear_history();
+        let next = adapter
+            .refresh_backend_tokens_with_options(original, BackendTokenRefreshOptions { renew })
+            .await
+            .unwrap();
+        assert_pre_auth_only(&server, "refresh_token");
+        let history = server.command_history();
+        assert_eq!(
+            history[1].raw_xml(),
+            expected.encode(gvm_gmp::GmpVersion(22, 7)).unwrap()
+        );
+        assert_ne!(next.access_token(), old_access);
+        assert_ne!(next.refresh_token(), old_refresh);
+        if renew == Some(false) {
+            assert_eq!(next.refresh_expires_at(), old_expiry);
+        } else {
+            // The mock clock includes wall time; do not assume the same second.
+            assert!(next.refresh_expires_at() >= old_expiry + 61);
+        }
+        assert_disposed(&server).await;
+        server.shutdown().await;
+    }
+}
+
+/// The adapter must not derive expiration from input metadata or the local
+/// clock, even when the returned signed timestamp is unusual.
+#[tokio::test]
+async fn every_renewal_mode_preserves_authoritative_response_expiration() {
+    for renew in [None, Some(false), Some(true)] {
+        let server = MockGmpServer::builder()
+            .mode(ServerMode::Fixture)
+            .version(GmpVersion::V22_7)
+            .override_response("refresh_token", r#"<refresh_token_response status="200" status_text="OK"><token>replacement-access</token><refresh_token>replacement-refresh</refresh_token><refresh_token_expiration_time>-123</refresh_token_expiration_time></refresh_token_response>"#)
+            .unix_socket_auto().build().await.unwrap();
+        let adapter = GvmdAdapter::unix_socket(server.socket_path().unwrap());
+        let result = adapter
+            .refresh_backend_tokens_with_options(
+                BackendTokenPair::new("expired-access", "refresh", 42).unwrap(),
+                BackendTokenRefreshOptions { renew },
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            result.into_parts(),
+            (
+                "replacement-access".into(),
+                "replacement-refresh".into(),
+                -123
+            )
+        );
+        assert_pre_auth_only(&server, "refresh_token");
+        assert_disposed(&server).await;
         server.shutdown().await;
     }
 }

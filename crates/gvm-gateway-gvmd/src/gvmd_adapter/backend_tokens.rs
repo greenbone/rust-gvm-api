@@ -6,7 +6,9 @@
 use async_trait::async_trait;
 use gvm_client::{GmpClient, GvmError};
 use gvm_connection::UnixSocketConnection;
-use gvm_gateway_domain::{BackendTokenPair, BackendTokenPort, GatewayError};
+use gvm_gateway_domain::{
+    BackendTokenPair, BackendTokenPort, BackendTokenRefreshOptions, GatewayError,
+};
 use gvm_gmp::commands::authentication::{AuthenticateRequest, LogoutRequest, RefreshTokenRequest};
 use gvm_gmp::responses::{AuthenticateResponse, ParseError};
 use gvm_gmp::GmpServerErrorKind;
@@ -49,13 +51,21 @@ impl BackendTokenPort for GvmdAdapter {
         &self,
         pair: BackendTokenPair,
     ) -> Result<BackendTokenPair, GatewayError> {
+        self.refresh_backend_tokens_with_options(pair, BackendTokenRefreshOptions::default())
+            .await
+    }
+
+    async fn refresh_backend_tokens_with_options(
+        &self,
+        pair: BackendTokenPair,
+        options: BackendTokenRefreshOptions,
+    ) -> Result<BackendTokenPair, GatewayError> {
         let mut client = self.token_client().await?;
         // Deliberately do not authenticate or validate access expiry first.
+        let mut request = RefreshTokenRequest::new(pair.access_token(), pair.refresh_token());
+        request.renew = options.renew;
         let response = client
-            .refresh_token(RefreshTokenRequest::new(
-                pair.access_token(),
-                pair.refresh_token(),
-            ))
+            .refresh_token(request)
             .await
             .map_err(safe_token_error)?;
         complete_pair(response)
