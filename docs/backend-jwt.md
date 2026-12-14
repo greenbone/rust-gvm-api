@@ -33,6 +33,28 @@ GMP construction/parsing remains in typed `rust-gvm` APIs. This capability does
 not decode JWT claims, implement signing, emulate backend token support, or
 impose a local refresh-expiry policy.
 
+## Refresh renewal
+
+`refresh_backend_tokens(pair)` preserves existing omission behavior (gvmd renews).
+Use `refresh_backend_tokens_with_options(pair, BackendTokenRefreshOptions { renew })`
+for an explicit policy: `None` omits the selection, `Some(false)` rotates both
+credentials without extending the refresh deadline, and `Some(true)` rotates both
+and grants the configured lifetime. Always replace the whole pair and trust its
+returned `refresh_expires_at()`; never calculate a local replacement deadline.
+This timestamp is not the opaque gateway-session idle timeout.
+
+Existing third-party port implementations remain source-compatible: the additive
+method delegates omission to their existing method and returns NotImplemented
+for explicit options unless they implement support. It never silently ignores
+`false`. The gvmd adapter implements all three modes via typed rust-gvm requests.
+The dependency is pinned to merged #905 commit
+`024050cc93a378927fed08c67c59b0d3fa2b39f9` (upstream #904).
+
+The [planned browser renewal amendment](../spec/rest-api/browser-renewal.planned.md)
+distinguishes background/reload rotation (`false`) from user activity (`true`).
+It updates the pending #788/#790 design without exposing routes/cookies or
+resolving the verified-principal implementation blocker.
+
 ## Ownership and failure semantics
 
 A pair has private fields, rejects missing/empty/whitespace-only credentials,
@@ -78,7 +100,7 @@ This function needs no session or job registry:
 ```rust
 use std::sync::Arc;
 use gvm_gateway_app::BackendTokenService;
-use gvm_gateway_domain::{BackendTokenPort, GatewayError};
+use gvm_gateway_domain::{BackendTokenPort, BackendTokenRefreshOptions, GatewayError};
 
 async fn backend_only_flow(
     backend: Arc<dyn BackendTokenPort>,
@@ -90,7 +112,10 @@ async fn backend_only_flow(
     let version = service
         .authenticate_backend_token(pair.access_token())
         .await?;
-    let replacement = service.refresh_backend_tokens(pair).await?;
+    // Background rotation must not keep an idle refresh session alive.
+    let replacement = service.refresh_backend_tokens_with_options(
+        pair, BackendTokenRefreshOptions { renew: Some(false) },
+    ).await?;
     service.revoke_backend_tokens(replacement).await?;
     Ok(version)
 }

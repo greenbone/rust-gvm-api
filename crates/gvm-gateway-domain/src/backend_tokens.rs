@@ -107,6 +107,17 @@ impl fmt::Debug for BackendTokenPair {
     }
 }
 
+/// Optional backend refresh-session renewal policy.
+///
+/// `None` omits the selection (gvmd's default renews), `Some(false)` rotates
+/// without extending the deadline, and `Some(true)` grants the configured lifetime.
+/// In every mode the replacement pair's backend-returned expiry is authoritative.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct BackendTokenRefreshOptions {
+    /// Whether to renew the refresh session, or leave the backend default intact.
+    pub renew: Option<bool>,
+}
+
 /// Backend-only token operations, without gateway sessions or job registries.
 ///
 /// Each operation uses a fresh backend connection. Refresh and revocation run
@@ -130,6 +141,25 @@ pub trait BackendTokenPort: Send + Sync {
         &self,
         pair: BackendTokenPair,
     ) -> Result<BackendTokenPair, GatewayError>;
+
+    /// Consumes a pair with an explicit optional renewal policy.
+    ///
+    /// Existing implementors keep omission behavior without source changes.
+    /// Explicit choices fail closed unless implemented; never silently renew a
+    /// caller's session when they requested deadline preservation. Like refresh,
+    /// errors/cancellation do not return the consumed pair and are not retried.
+    async fn refresh_backend_tokens_with_options(
+        &self,
+        pair: BackendTokenPair,
+        options: BackendTokenRefreshOptions,
+    ) -> Result<BackendTokenPair, GatewayError> {
+        if options.renew.is_some() {
+            return Err(GatewayError::NotImplemented(
+                "backend token renewal options are not supported".into(),
+            ));
+        }
+        self.refresh_backend_tokens(pair).await
+    }
 
     /// Consumes a pair and logs out its refresh session, not its access JWT.
     async fn revoke_backend_tokens(&self, pair: BackendTokenPair) -> Result<(), GatewayError>;

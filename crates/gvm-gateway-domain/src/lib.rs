@@ -39,7 +39,7 @@ mod time;
 pub use active_directory::*;
 pub use agents::*;
 pub use alerts::*;
-pub use backend_tokens::{BackendTokenPair, BackendTokenPort};
+pub use backend_tokens::{BackendTokenPair, BackendTokenPort, BackendTokenRefreshOptions};
 pub use common::*;
 pub use credentials::*;
 pub use error::*;
