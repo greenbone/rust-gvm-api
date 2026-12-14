@@ -47,8 +47,8 @@ Existing third-party port implementations remain source-compatible: the additive
 method delegates omission to their existing method and returns NotImplemented
 for explicit options unless they implement support. It never silently ignores
 `false`. The gvmd adapter implements all three modes via typed rust-gvm requests.
-The dependency is pinned to published #905 commit
-`dec3f324f6a4d4891f56f1de301f82c915e0c846` (upstream #904).
+The dependency is pinned to merged #905 commit
+`024050cc93a378927fed08c67c59b0d3fa2b39f9` (upstream #904).
 
 The [planned browser renewal amendment](../spec/rest-api/browser-renewal.planned.md)
 distinguishes background/reload rotation (`false`) from user activity (`true`).

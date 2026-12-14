@@ -229,3 +229,10 @@ Validation (source /workspace/api-agent-env; CARGO_TARGET_DIR=/workspace/.cache/
 - Added exact upstream-encoded request comparison, complete pair replacement and preserved/extended deadline tests for all modes; response fixtures verify signed backend expiration is returned verbatim. Avoided wall-clock-second equality in stateful renewal assertions.
 - Cargo Audit passed (five pre-existing informational warnings), locked Cargo Vet passed, Cargo Deny advisories/bans/licenses/sources passed, 38 security-policy Python tests passed, documentation validation passed (125 paths/203 operations), E2E evidence inventory passed (46 tests). Local cargo-machete/geiger are not installed; their CI gates remain to verify. No live gvmd/browser qualification claimed.
 - Final local verification passed: 804 all-feature workspace tests, 32 ignored; fmt check and strict workspace/all-target/all-feature Clippy. Existing performance manifest unused-dependency warning is unchanged. No source/struct-literal compatibility errors remain. Preparing linked PR and exact-head CI observation; evidence preserved at /workspace/reports/renew-791/.
+
+## PR #792 merged upstream dependency follow-up
+- Verified upstream #905 merged at 024050cc93a378927fed08c67c59b0d3fa2b39f9; published and merged commits share tree c830fd6461267b2367ecbd0f240fc787e94504c0. No upstream source delta.
+- Updated all five manifest pins, lock source identities, architecture guard and current dependency documentation; preserved historical evidence and unrelated resolutions. Existing implementation remains unchanged.
+- Running merged-pin fmt, strict Clippy, workspace all-feature tests, Audit and locked Vet; evidence retained in /workspace/reports/renew-792-merged/.
+
+- Merged-pin verification passed: fmt, strict workspace/all-target/all-feature Clippy, workspace all-feature tests (804 passed, 32 ignored), Cargo Audit and locked Cargo Vet. Architecture guards included. Publishing original PR792 branch; exact-head CI pending.
