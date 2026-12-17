@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "status": "resolved",
+  "declaredChannels": {
+    "vulnerability-tests": "registry.community.greenbone.net/community/vulnerability-tests:latest",
+    "data-objects": "registry.community.greenbone.net/community/data-objects:latest",
+    "report-formats": "registry.community.greenbone.net/community/report-formats:latest",
+    "gpg-data": "registry.community.greenbone.net/community/gpg-data:latest",
+    "notus-data": "registry.community.greenbone.net/community/notus-data:latest"
+  },
+  "resolvedImages": {
+    "vulnerability-tests": "registry.community.greenbone.net/community/vulnerability-tests:latest@sha256:090ff40dab9914f52bbc8db493973021040ce0cc4c0051f74152a5e79dcbf70a",
+    "data-objects": "registry.community.greenbone.net/community/data-objects:latest@sha256:425a479501885ec857ebb6eeaf4d516dab8035ae86c884d438d1cde1fcb7ed80",
+    "report-formats": "registry.community.greenbone.net/community/report-formats:latest@sha256:2368b3ce1402a56971298de9b363e6df12958262a7d7da1289cdcd9714cbf201",
+    "gpg-data": "registry.community.greenbone.net/community/gpg-data:latest@sha256:4b4ae066aa0db5d2a1991f9633627c2088a29ddf19fa133133779e8b5df87f66",
+    "notus-data": "registry.community.greenbone.net/community/notus-data:latest@sha256:4fdec61cfe1e6ffa238e7f65cbdb2e8922195dd73e8f2e41ad007013c2015771"
+  },
+  "failure": null
+}

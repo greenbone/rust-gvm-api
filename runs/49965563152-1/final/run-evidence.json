@@ -1,0 +1,30 @@
+{
+  "runId": 49965563152,
+  "runAttempt": 1,
+  "runNumber": 1354,
+  "event": "schedule",
+  "headBranch": "main",
+  "headSha": "74adf394cd68f22e18f2af65bf3acb24a2ac45e1",
+  "createdAt": "2026-12-17T03:12:01Z",
+  "runUrl": "https://github.com/greenbone/rust-gvm-api/actions/runs/49965563152",
+  "jobId": 154011094319,
+  "jobUrl": "https://github.com/greenbone/rust-gvm-api/actions/runs/49965563152/job/154011094319",
+  "conclusion": "success",
+  "timingsSeconds": {
+    "startup": 1058.0,
+    "tests": 124.0,
+    "total": 1253.0
+  },
+  "retried": false,
+  "artifacts": {
+    "expected": [
+      "e2e-direct-openvasd-shadow-raw"
+    ],
+    "present": [
+      "e2e-direct-openvasd-shadow-raw"
+    ],
+    "complete": true
+  },
+  "failureClassification": null,
+  "failureOwnerRole": null
+}
