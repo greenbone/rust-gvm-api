@@ -9,12 +9,14 @@ use std::{
 
 use async_trait::async_trait;
 use gvm_gateway_domain::*;
-use tokio::sync::Semaphore;
+use tokio::sync::{Notify, Semaphore};
+use tracing::{instrument::WithSubscriber, span::Id, Subscriber};
+use tracing_subscriber::{layer::Context, prelude::*, registry::LookupSpan, Layer};
 
-use super::JSON_EXPORT_PAGE_SIZE;
+use super::{report_export_job, JobWorkerCompletion, JSON_EXPORT_PAGE_SIZE};
 
 use crate::{
-    test_support::{test_ports, MockAuthPort},
+    test_support::{lock_tracing, test_ports, MockAuthPort},
     GatewayService,
 };
 
@@ -28,13 +30,13 @@ struct LifecycleState {
     report_reads: usize,
     result_pages: VecDeque<ResultPage>,
     result_queries: Vec<ResultQuery>,
+    result_error: Option<GatewayError>,
     states: VecDeque<BackendReportExportState>,
     last_state: Option<BackendReportExportState>,
     create_error: bool,
-    poll_failures_remaining: usize,
-    poll_error: Option<GatewayError>,
+    poll_responses: VecDeque<Result<BackendReportExportState, GatewayError>>,
     download_error: bool,
-    cancel_error: bool,
+    cancel_error: Option<GatewayError>,
     cancel_calls: usize,
     bytes: Vec<u8>,
 }
@@ -149,13 +151,10 @@ impl ReportPort for LifecycleReportPort {
             gate.acquire().await.unwrap().forget();
         }
         let mut state = self.state.lock().unwrap();
-        if state.poll_failures_remaining > 0 {
-            state.poll_failures_remaining -= 1;
-            return Err(state.poll_error.clone().unwrap_or_else(|| {
-                GatewayError::BackendUnavailable("private poll failure".to_string())
-            }));
+        if let Some(response) = state.poll_responses.pop_front() {
+            return response;
         }
-        if state.cancel_calls > 0 && !state.cancel_error {
+        if state.cancel_calls > 0 && state.cancel_error.is_none() {
             return Ok(BackendReportExportState::Cancelled);
         }
         let current = state
@@ -194,12 +193,9 @@ impl ReportPort for LifecycleReportPort {
         if let Some(gate) = &self.cancel_gate {
             gate.acquire().await.unwrap().forget();
         }
-        if self.state.lock().unwrap().cancel_error {
-            Err(GatewayError::BackendUnavailable(
-                "cleanup cancel failed".to_string(),
-            ))
-        } else {
-            Ok(())
+        match &self.state.lock().unwrap().cancel_error {
+            Some(error) => Err(error.clone()),
+            None => Ok(()),
         }
     }
 
@@ -221,10 +217,11 @@ impl ReportPort for LifecycleReportPort {
         if !self.result_page_delay.is_zero() {
             tokio::time::sleep(self.result_page_delay).await;
         }
-        Ok(self
-            .state
-            .lock()
-            .unwrap()
+        let mut state = self.state.lock().unwrap();
+        if let Some(error) = &state.result_error {
+            return Err(error.clone());
+        }
+        Ok(state
             .result_pages
             .pop_front()
             .unwrap_or_else(|| ResultPage {
@@ -672,7 +669,13 @@ async fn backend_poll_failure_triggers_cleanup_and_preserves_the_poll_error() {
     // A poll failure is reconciled by checking state before cancelling an
     // export that is still active, while the original failure remains primary.
     let port = Arc::new(LifecycleReportPort::new([]));
-    port.state.lock().unwrap().poll_failures_remaining = 1;
+    port.state
+        .lock()
+        .unwrap()
+        .poll_responses
+        .push_back(Err(GatewayError::BackendUnavailable(
+            "private poll failure".to_string(),
+        )));
     let service = service(Arc::clone(&port));
     let session = service.session_manager().create("admin").unwrap();
     let job = start_job(&service, &session.token).await;
@@ -800,7 +803,9 @@ async fn cancellation_reconciles_completion_after_backend_cancel_failure() {
         BackendReportExportState::Running,
         BackendReportExportState::Ready,
     ]));
-    port.state.lock().unwrap().cancel_error = true;
+    port.state.lock().unwrap().cancel_error = Some(GatewayError::BackendUnavailable(
+        "cleanup cancel failed".to_string(),
+    ));
     let service = service(Arc::clone(&port));
     let session = service.session_manager().create("admin").unwrap();
     let job = start_job(&service, &session.token).await;
@@ -919,6 +924,117 @@ async fn session_deletion_waits_for_backend_cancellation_before_disconnect() {
     assert_eq!(port.state.lock().unwrap().cancel_calls, 1);
 }
 
+// Observe the registry synchronously as invalidation starts, so this test
+// catches the ordering bug without depending on which Tokio task runs first.
+struct JobAtInvalidation {
+    service: GatewayService,
+    job_id: String,
+    status: Arc<Mutex<Option<JobStatus>>>,
+}
+
+impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for JobAtInvalidation {
+    fn on_enter(&self, id: &Id, context: Context<'_, S>) {
+        if context.span(id).unwrap().metadata().name() == "session.invalidate" {
+            let job = self.service.job_snapshot("admin", &self.job_id).unwrap();
+            *self.status.lock().unwrap() = Some(job.status);
+        }
+    }
+}
+
+#[tokio::test]
+async fn disconnecting_worker_commits_failure_before_cancelling_sibling_jobs() {
+    let _tracing = lock_tracing().await;
+    let sibling_gate = Arc::new(Semaphore::new(0));
+    let port = Arc::new(LifecycleReportPort::new([]).with_create_gate(Arc::clone(&sibling_gate)));
+    port.state.lock().unwrap().result_error = Some(GatewayError::SessionInvalidated(
+        "private disconnect".to_string(),
+    ));
+    let auth = Arc::new(MockAuthPort::default());
+    let disconnected = Arc::clone(&auth.disconnected);
+    let mut ports = test_ports();
+    ports.reports = port.clone();
+    ports.auth = auth;
+    let service = GatewayService::new(ports, Arc::new(SessionManager::default()));
+    let session = service.session_manager().create("admin").unwrap();
+    let sibling = start_job(&service, &session.token).await;
+    wait_for_call(&port.state, "create").await;
+
+    // Run the reporting worker with a scoped tracing subscriber and let real
+    // session teardown cancel the sibling, which is held at the create call.
+    let job_id = "reporting-job";
+    let digest = SessionTokenDigest::from_token(&session.token);
+    let request = CreateReportExportRequest::Json(JsonReportExportRequest {
+        filter: None,
+        filter_id: None,
+    });
+    let state_changed = Arc::new(Notify::new());
+    service
+        .insert_job(
+            session.user,
+            digest,
+            report_export_job(job_id, REPORT_ID, &request),
+            Arc::clone(&state_changed),
+        )
+        .unwrap();
+    let status_at_invalidation = Arc::new(Mutex::new(None));
+    let subscriber = tracing_subscriber::registry().with(JobAtInvalidation {
+        service: service.clone(),
+        job_id: job_id.to_string(),
+        status: Arc::clone(&status_at_invalidation),
+    });
+    let completion = JobWorkerCompletion {
+        service: service.clone(),
+        job_id: job_id.to_string(),
+    };
+    service
+        .run_report_export_job(
+            job_id.to_string(),
+            session.token.clone(),
+            service.sessions.hold(&session.token).unwrap(),
+            REPORT_ID.to_string(),
+            request,
+            state_changed,
+        )
+        .with_subscriber(subscriber)
+        .await;
+    drop(completion);
+
+    assert_eq!(
+        *status_at_invalidation.lock().unwrap(),
+        Some(JobStatus::Failed)
+    );
+    assert!(matches!(
+        service.get_session(&session.token),
+        Err(GatewayError::NotFound(_))
+    ));
+    assert!(disconnected.lock().unwrap().is_empty());
+    let replacement = service.session_manager().create("admin").unwrap();
+    let terminal = service.get_job(&replacement.token, job_id).await.unwrap();
+    assert_eq!(terminal.status, JobStatus::Failed);
+    assert_eq!(terminal.error.unwrap().code, "session_invalidated");
+
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while service.job_snapshot("admin", &sibling.id).unwrap().status != JobStatus::Cancelling {
+            tokio::task::yield_now().await;
+        }
+        sibling_gate.add_permits(1);
+        while disconnected.lock().unwrap().is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("teardown must cancel the sibling job and then disconnect");
+    assert_eq!(disconnected.lock().unwrap().as_slice(), &[digest]);
+    assert_eq!(
+        service
+            .get_job(&replacement.token, &sibling.id)
+            .await
+            .unwrap()
+            .status,
+        JobStatus::Cancelled
+    );
+}
+
 /// Once deletion has invalidated the token, dropping its caller must not
 /// interrupt worker reconciliation or prevent the eventual disconnect.
 #[tokio::test]
@@ -1002,13 +1118,13 @@ async fn reconciliation_preserves_the_primary_error_when_export_became_ready() {
     // A poll failure can race with completion. Reconciliation leaves the Ready
     // export to retention and preserves the redacted primary failure.
     let port = Arc::new(LifecycleReportPort::new([BackendReportExportState::Ready]));
-    {
-        let mut state = port.state.lock().unwrap();
-        state.poll_failures_remaining = 1;
-        state.poll_error = Some(GatewayError::GatewayTimeout(
+    port.state
+        .lock()
+        .unwrap()
+        .poll_responses
+        .push_back(Err(GatewayError::GatewayTimeout(
             "private primary poll timeout".to_string(),
-        ));
-    }
+        )));
     let service = service(Arc::clone(&port));
     let session = service.session_manager().create("admin").unwrap();
     let job = start_job(&service, &session.token).await;
@@ -1027,6 +1143,95 @@ async fn reconciliation_preserves_the_primary_error_when_export_became_ready() {
     let state = port.state.lock().unwrap();
     assert_eq!(state.cancel_calls, 0);
     assert_eq!(state.calls, ["create", "poll", "poll"]);
+}
+
+#[tokio::test]
+async fn reconciliation_poll_disconnect_invalidates_session_without_overwriting_cancellation() {
+    // Cancel a job parked in download so only the reconciliation poll can see
+    // the scripted disconnect. The cancelled job remains visible to its owner.
+    let port =
+        Arc::new(LifecycleReportPort::new([]).with_download_gate(Arc::new(Semaphore::new(0))));
+    port.state.lock().unwrap().poll_responses.extend([
+        Ok(BackendReportExportState::Ready),
+        Err(GatewayError::SessionInvalidated(
+            "private disconnect".into(),
+        )),
+    ]);
+    let service = service(Arc::clone(&port));
+    let session = service.session_manager().create("admin").unwrap();
+    let job = start_job(&service, &session.token).await;
+    wait_for_call(&port.state, "download").await;
+
+    service.cancel_job(&session.token, &job.id).await.unwrap();
+    tokio::time::timeout(
+        Duration::from_secs(2),
+        service.wait_for_job_worker_for_tests(&job.id),
+    )
+    .await
+    .expect("cancelled worker must finish reconciliation")
+    .unwrap();
+
+    assert!(matches!(
+        service.get_session(&session.token),
+        Err(GatewayError::NotFound(_))
+    ));
+    let replacement = service.session_manager().create("admin").unwrap();
+    let terminal = service.get_job(&replacement.token, &job.id).await.unwrap();
+    assert_eq!(terminal.status, JobStatus::Cancelled);
+    assert!(terminal.error.is_none());
+    assert_eq!(
+        port.state.lock().unwrap().calls,
+        ["create", "poll", "download", "poll"]
+    );
+}
+
+#[tokio::test]
+async fn reconciliation_cancel_and_followup_disconnects_preserve_the_primary_failure() {
+    // Test both later disconnect sites. In the first case, no command should
+    // follow the terminal disconnect returned by cancellation itself.
+    for disconnect_on_cancel in [true, false] {
+        let disconnect = GatewayError::SessionInvalidated("private disconnect".into());
+        let port = Arc::new(LifecycleReportPort::new([]));
+        {
+            let mut state = port.state.lock().unwrap();
+            state.poll_responses.extend([
+                Err(GatewayError::GatewayTimeout(
+                    "private primary timeout".into(),
+                )),
+                Ok(BackendReportExportState::Running),
+            ]);
+            if disconnect_on_cancel {
+                state.cancel_error = Some(disconnect);
+            } else {
+                state.poll_responses.push_back(Err(disconnect));
+            }
+        }
+        let service = service(Arc::clone(&port));
+        let session = service.session_manager().create("admin").unwrap();
+        let job = start_job(&service, &session.token).await;
+        tokio::time::timeout(
+            Duration::from_secs(2),
+            service.wait_for_job_worker_for_tests(&job.id),
+        )
+        .await
+        .expect("worker must finish after reconciliation disconnect")
+        .unwrap();
+
+        assert!(matches!(
+            service.get_session(&session.token),
+            Err(GatewayError::NotFound(_))
+        ));
+        let replacement = service.session_manager().create("admin").unwrap();
+        let terminal = service.get_job(&replacement.token, &job.id).await.unwrap();
+        assert_eq!(terminal.status, JobStatus::Failed);
+        assert_eq!(terminal.error.unwrap().code, "gateway_timeout");
+        let expected = if disconnect_on_cancel {
+            &["create", "poll", "poll", "cancel"][..]
+        } else {
+            &["create", "poll", "poll", "cancel", "poll"][..]
+        };
+        assert_eq!(port.state.lock().unwrap().calls, expected);
+    }
 }
 
 #[tokio::test]
