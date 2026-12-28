@@ -117,6 +117,17 @@ fn result_from_gmp(
     }
 }
 pub(super) fn map_search_error(error: GvmError) -> GatewayError {
+    // Map the exact typed server rejection, not other AD failures sharing status 400.
+    if matches!(
+        &error,
+        GvmError::Server { status: 400, message }
+            | GvmError::Parse(gvm_gmp::responses::ParseError::ServerError { status: 400, message })
+            if message == "Invalid max_results"
+    ) {
+        return GatewayError::InvalidInput(
+            "maxResults exceeds the Active Directory backend's configured search limit. Use a smaller value or omit maxResults.".into(),
+        );
+    }
     // Verification and search use the same sanitized AD failure categories.
     super::credentials::map_ad_error(error)
 }
