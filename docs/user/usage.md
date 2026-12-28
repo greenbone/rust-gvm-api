@@ -93,7 +93,7 @@ paths must not be set.
 ### Session handling
 
 - `session_idle_timeout_secs`
-  Maximum idle time for a gateway session before it expires.
+  Maximum idle time for a gateway session before it expires. Must be at least 1 second.
 - `session_max_global`
   Maximum number of active sessions across all users. Set to `0` to disable the
   limit.
