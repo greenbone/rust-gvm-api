@@ -45,33 +45,47 @@ impl GatewayService {
         );
 
         async move {
-            let (session, expired_session_digests) =
-                self.sessions.create_draining_expired(username)?;
-            disconnect_expired_sessions(
-                Arc::clone(&self.auth),
-                username,
-                expired_session_digests,
-                "session.create",
-            )
-            .await;
+            let (reservation, expired_session_digests) =
+                self.sessions.reserve_draining_expired(username)?;
+            if !expired_session_digests.is_empty() {
+                // These entries have already been drained. Finish disconnecting
+                // them even if the new login is cancelled while waiting.
+                let auth = Arc::clone(&self.auth);
+                let username = username.to_owned();
+                tokio::spawn(
+                    async move {
+                        disconnect_expired_sessions(
+                            auth,
+                            &username,
+                            expired_session_digests,
+                            "session.create",
+                        )
+                        .await;
+                    }
+                    .in_current_span(),
+                )
+                .await
+                .map_err(|_| {
+                    GatewayError::Internal("expired session cleanup task failed".into())
+                })?;
+            }
             tracing::Span::current().record(
                 "session_id",
-                field::display(safe_session_id(&session.token)),
+                field::display(safe_session_id(reservation.token())),
             );
 
             let gmp_version = match self
                 .auth
-                .authenticate_session(&session.token, username, password)
+                .authenticate_session(reservation.token(), username, password)
                 .await
             {
                 Ok(version) => version,
                 Err(err) => {
-                    let _ = self.sessions.remove(&session.token);
                     emit_audit_event(
                         "session.create",
                         "failure",
                         username,
-                        Some(&session.token),
+                        Some(reservation.token()),
                         None,
                         None,
                         Some(&err),
@@ -79,6 +93,7 @@ impl GatewayService {
                     return Err(err);
                 }
             };
+            let session = reservation.activate()?;
 
             emit_audit_event(
                 "session.create",
@@ -124,8 +139,7 @@ impl GatewayService {
         );
 
         async move {
-            let removed = self.sessions.remove(token)?;
-            if removed.is_none() {
+            let Some(teardown) = self.start_session_teardown(token)? else {
                 let err = GatewayError::NotFound("session not found".to_string());
                 emit_audit_event(
                     "session.delete",
@@ -137,54 +151,77 @@ impl GatewayService {
                     Some(&err),
                 );
                 return Err(err);
-            }
+            };
 
-            let removed = removed.expect("checked is_some");
-            let session_digest = SessionTokenDigest::from_token(token);
-            match self.cancel_jobs_for_session(&session_digest).await {
-                Ok(0) => {}
-                Ok(count) => {
-                    tracing::info!(count, "session.delete: cancelled session-bound jobs");
+            teardown
+                .await
+                .map_err(|_| GatewayError::Internal("session teardown task failed".into()))?
+        }
+        .instrument(span)
+        .await
+    }
+
+    fn start_session_teardown(
+        &self,
+        token: &str,
+    ) -> Result<Option<JoinHandle<Result<(), GatewayError>>>, GatewayError> {
+        let Some(removed) = self.sessions.remove(token)? else {
+            return Ok(None);
+        };
+        let service = self.clone();
+        let digest = SessionTokenDigest::from_token(token);
+
+        // A dropped request may stop waiting, but it does not abort this task.
+        // Removal and installing ownership happen in the same poll.
+        Ok(Some(tokio::spawn(
+            async move {
+                let job_cleanup = service.cancel_jobs_for_session(&digest).await;
+                match &job_cleanup {
+                    Ok(0) => {}
+                    Ok(count) => {
+                        tracing::info!(count, "session.delete: cancelled session-bound jobs");
+                    }
+                    Err(err) => {
+                        emit_audit_event(
+                            "session.delete",
+                            "job_cancel_failed",
+                            &removed.user,
+                            Some(&removed.token),
+                            None,
+                            None,
+                            Some(err),
+                        );
+                    }
                 }
-                Err(err) => {
+
+                // Even if worker cleanup fails, the removed session must not
+                // leave an unreachable connection behind.
+                if let Err(err) = service.auth.disconnect_session(&digest).await {
                     emit_audit_event(
                         "session.delete",
-                        "job_cancel_failed",
+                        "backend_disconnect_failed",
                         &removed.user,
-                        Some(token),
+                        Some(&removed.token),
                         None,
                         None,
                         Some(&err),
                     );
-                    return Err(err);
                 }
-            }
-            if let Err(err) = self.auth.disconnect_session(&session_digest).await {
+
+                job_cleanup?;
                 emit_audit_event(
                     "session.delete",
-                    "backend_disconnect_failed",
+                    "success",
                     &removed.user,
-                    Some(token),
+                    Some(&removed.token),
                     None,
                     None,
-                    Some(&err),
+                    None,
                 );
+                Ok(())
             }
-
-            emit_audit_event(
-                "session.delete",
-                "success",
-                &removed.user,
-                Some(token),
-                None,
-                None,
-                None,
-            );
-
-            Ok(())
-        }
-        .instrument(span)
-        .await
+            .in_current_span(),
+        )))
     }
 }
 

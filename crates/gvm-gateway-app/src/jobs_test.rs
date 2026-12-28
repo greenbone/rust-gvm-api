@@ -919,6 +919,84 @@ async fn session_deletion_waits_for_backend_cancellation_before_disconnect() {
     assert_eq!(port.state.lock().unwrap().cancel_calls, 1);
 }
 
+/// Once deletion has invalidated the token, dropping its caller must not
+/// interrupt worker reconciliation or prevent the eventual disconnect.
+#[tokio::test]
+async fn session_deletion_survives_caller_cancellation() {
+    let gate = Arc::new(Semaphore::new(0));
+    let port = Arc::new(
+        LifecycleReportPort::new([BackendReportExportState::Pending])
+            .with_cancel_gate(Arc::clone(&gate)),
+    );
+    let auth = Arc::new(MockAuthPort::default());
+    let disconnected = Arc::clone(&auth.disconnected);
+    let mut ports = test_ports();
+    ports.reports = port.clone();
+    ports.auth = auth;
+    let service = GatewayService::new(ports, Arc::new(SessionManager::default()));
+    service.set_report_export_policy_for_tests(Duration::from_millis(1), Duration::from_secs(5));
+    let session = service.session_manager().create("admin").unwrap();
+    let job = start_job(&service, &session.token).await;
+    wait_for_call(&port.state, "poll").await;
+
+    let deletion_service = service.clone();
+    let token = session.token.clone();
+    let deletion = tokio::spawn(async move { deletion_service.delete_session(&token).await });
+    wait_for_call(&port.state, "cancel").await;
+    assert!(matches!(
+        service.get_session(&session.token),
+        Err(GatewayError::NotFound(_))
+    ));
+    deletion.abort();
+    assert!(deletion.await.unwrap_err().is_cancelled());
+    assert!(disconnected.lock().unwrap().is_empty());
+
+    gate.add_permits(1);
+    let digest = SessionTokenDigest::from_token(&session.token);
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while disconnected.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .expect("teardown must disconnect after the worker finishes");
+    assert_eq!(disconnected.lock().unwrap().as_slice(), &[digest]);
+    let replacement = service.session_manager().create("admin").unwrap();
+    assert_eq!(
+        service
+            .get_job(&replacement.token, &job.id)
+            .await
+            .unwrap()
+            .status,
+        JobStatus::Cancelled
+    );
+}
+
+/// A registry error prevents worker reconciliation but must not prevent
+/// disconnecting the already-invalidated session.
+#[tokio::test]
+async fn session_deletion_disconnects_even_if_worker_registry_fails() {
+    let auth = Arc::new(MockAuthPort::default());
+    let disconnected = Arc::clone(&auth.disconnected);
+    let mut ports = test_ports();
+    ports.auth = auth;
+    let service = GatewayService::new(ports, Arc::new(SessionManager::default()));
+    let session = service.session_manager().create("admin").unwrap();
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _guard = service.jobs.state.lock().unwrap();
+        panic!("poison job registry for test");
+    }));
+
+    assert!(matches!(
+        service.delete_session(&session.token).await,
+        Err(GatewayError::Internal(_))
+    ));
+    assert_eq!(
+        disconnected.lock().unwrap().as_slice(),
+        &[SessionTokenDigest::from_token(&session.token)]
+    );
+}
+
 #[tokio::test]
 async fn reconciliation_preserves_the_primary_error_when_export_became_ready() {
     // A poll failure can race with completion. Reconciliation leaves the Ready

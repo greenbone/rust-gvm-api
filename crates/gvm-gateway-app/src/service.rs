@@ -111,12 +111,12 @@ impl GatewayService {
             .map(|session| session.user)
     }
 
-    pub(crate) fn touch_session_with_audit(
+    fn hold_session_with_audit(
         &self,
         session_token: &str,
-    ) -> Result<gvm_gateway_domain::Session, GatewayError> {
-        match self.sessions.touch(session_token) {
-            Ok(session) => Ok(session),
+    ) -> Result<(gvm_gateway_domain::Session, gvm_gateway_domain::SessionHold), GatewayError> {
+        match self.sessions.hold_with_session(session_token) {
+            Ok(held) => Ok(held),
             Err(err) => {
                 let reason = match &err {
                     GatewayError::SessionExpired(_) => "session.expired",
@@ -167,7 +167,7 @@ impl GatewayService {
                 None,
             );
 
-            let session = self.touch_session_with_audit(session_token)?;
+            let (session, _hold) = self.hold_session_with_audit(session_token)?;
             let username = session.user.clone();
 
             match operation(session).await {
