@@ -217,6 +217,7 @@ Validation (source /workspace/api-agent-env; CARGO_TARGET_DIR=/workspace/.cache/
 - Review correction: upstream semantic server classification now precedes sanitization for backend token errors, including parser-wrapped server errors. Status-400 authentication failure maps to Unauthorized, ordinary 400 stays InvalidInput. Fixed safe details retained; no local GMP text matching or upstream changes. Regression table covers both wrappers and sanitized authentication/input/permission/service failures.
 - Review fix verification passed: all-feature gvmd adapter crate tests (including both new error-wrapper regressions and architecture guards), fmt check and strict workspace/all-target/all-feature Clippy. Publishing correction on original branch and monitoring replacement exact-head CI.
 
+
 ## 2026-12-10 — #788 browser-cookie contract and independent feature discovery
 - Read live approved issue and gsad#489 plus gvmd#3281, GSA#5818 and python-gvm#1417 references; PR787 remains OPEN at f699b7f. No merge assumed or attempted.
 - Documented concrete planned browser routes, cookie scope/lifetime, HTTPS/proxy, CSRF/CORS, ambiguous-credential rejection, refresh/logout uncertainty and trusted identity in spec/rest-api/browser-jwt.md and ADR 0001 before implementation. Existing runtime OpenAPI must not falsely advertise planned routes.
@@ -236,3 +237,27 @@ Validation (source /workspace/api-agent-env; CARGO_TARGET_DIR=/workspace/.cache/
 - Restored the fixture issuance request assertion using upstream AuthenticateRequest/GmpRequestCodec: captured bytes must match request_token=true and exact supplied username/password. No local GMP parsing/construction or production changes; failure output deliberately omits credential bytes.
 - Local verification passed: all 15 backend-token integration tests, cargo fmt --all -- --check, strict workspace/all-target/all-feature Clippy, and git diff --check. Browser implementation remains blocked on open rust-gvm#901 (typed verified principal); no upstream implementation authorized.
 - Publishing this test-only correction to the same PR; exact-head CI and scoped output cleanup follow.
+
+## 2026-12-14 — #791 refresh renewal integration
+- User authorized sequential implementation: rust-gvm #904 first, then API #791 pinned to its published revision.
+- Fresh scoped branch based on API main 2643023. Existing #790 browser design/get_features PR remains open; do not overwrite or duplicate its feature-check implementation.
+- Read AGENTS, current session spec and backend token service/port docs. Plan additive options-based refresh while preserving existing method behavior; unsupported custom port implementations must not silently ignore explicit renew=false.
+- API implementation waits for prerequisite #904. Browser renewal policy documentation belongs with #788/#790 and must not imply browser routes are implemented or resolve #901 implicitly.
+- Implemented additive BackendTokenRefreshOptions through domain, application and adapter. Old callers retain omitted renewal; old port implementors reject explicit options rather than silently ignoring them. Fresh pre-auth connection, move-only pair, sanitization and no-retry behavior are unchanged.
+- Pinned all five components and architecture assertion to published #905 head dec3f324f6a4d4891f56f1de301f82c915e0c846 (PR remains open, not claimed merged). Kept unrelated registry resolutions unchanged.
+- #790 remains open at 6cbdd844f633bee76aefd96b548efea0554c3153. This independent main-based PR documents a focused renewal amendment rather than importing or duplicating its feature probe/browser design implementation.
+- Independent read-only review found no blocking correctness/security issue. Corrected dependency documentation to distinguish merged #899 from published #905. Strengthened adapter sanitized-error and cancellation regressions to explicitly exercise false/true as well as omission.
+- Added exact upstream-encoded request comparison, complete pair replacement and preserved/extended deadline tests for all modes; response fixtures verify signed backend expiration is returned verbatim. Avoided wall-clock-second equality in stateful renewal assertions.
+- Cargo Audit passed (five pre-existing informational warnings), locked Cargo Vet passed, Cargo Deny advisories/bans/licenses/sources passed, 38 security-policy Python tests passed, documentation validation passed (125 paths/203 operations), E2E evidence inventory passed (46 tests). Local cargo-machete/geiger are not installed; their CI gates remain to verify. No live gvmd/browser qualification claimed.
+- Final local verification passed: 804 all-feature workspace tests, 32 ignored; fmt check and strict workspace/all-target/all-feature Clippy. Existing performance manifest unused-dependency warning is unchanged. No source/struct-literal compatibility errors remain. Preparing linked PR and exact-head CI observation; evidence preserved at /workspace/reports/renew-791/.
+
+## PR #792 merged upstream dependency follow-up
+- Verified upstream #905 merged at 024050cc93a378927fed08c67c59b0d3fa2b39f9; published and merged commits share tree c830fd6461267b2367ecbd0f240fc787e94504c0. No upstream source delta.
+- Updated all five manifest pins, lock source identities, architecture guard and current dependency documentation; preserved historical evidence and unrelated resolutions. Existing implementation remains unchanged.
+- Running merged-pin fmt, strict Clippy, workspace all-feature tests, Audit and locked Vet; evidence retained in /workspace/reports/renew-792-merged/.
+
+- Merged-pin verification passed: fmt, strict workspace/all-target/all-feature Clippy, workspace all-feature tests (804 passed, 32 ignored), Cargo Audit and locked Cargo Vet. Architecture guards included. Publishing original PR792 branch; exact-head CI pending.
+
+
+## PR #790 main synchronization
+- Integrated #792 refresh renewal while retaining typed feature discovery, both test groups, and the browser principal blocker.

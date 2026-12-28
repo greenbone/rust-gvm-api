@@ -5,7 +5,9 @@
 
 use std::sync::Arc;
 
-use gvm_gateway_domain::{BackendTokenPair, BackendTokenPort, GatewayError};
+use gvm_gateway_domain::{
+    BackendTokenPair, BackendTokenPort, BackendTokenRefreshOptions, GatewayError,
+};
 
 /// Direct delegation of backend-only JWT operations.
 ///
@@ -44,6 +46,18 @@ impl BackendTokenService {
         pair: BackendTokenPair,
     ) -> Result<BackendTokenPair, GatewayError> {
         self.backend.refresh_backend_tokens(pair).await
+    }
+
+    /// Moves a pair into refresh with optional session renewal; no retries.
+    /// The backend's complete replacement and expiration are returned unchanged.
+    pub async fn refresh_backend_tokens_with_options(
+        &self,
+        pair: BackendTokenPair,
+        options: BackendTokenRefreshOptions,
+    ) -> Result<BackendTokenPair, GatewayError> {
+        self.backend
+            .refresh_backend_tokens_with_options(pair, options)
+            .await
     }
 
     /// Moves a pair into backend refresh-session logout.
