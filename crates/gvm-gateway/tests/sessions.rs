@@ -99,6 +99,13 @@ async fn create_session_returns_429_when_session_limit_reached() {
 
     assert_eq!(first.status(), StatusCode::CREATED);
     assert_eq!(second.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(second.headers()["retry-after"], "1");
+    assert_eq!(second.headers()["content-type"], "application/problem+json");
+    let problem = second.json::<serde_json::Value>().await.unwrap();
+    assert_eq!(problem["status"], 429);
+    assert_eq!(problem["code"], "too_many_requests");
+    assert_eq!(problem["detail"], "global session limit exceeded");
+    assert_eq!(problem["instance"], "/gvm/public/v1/session");
 
     handle.abort();
 }

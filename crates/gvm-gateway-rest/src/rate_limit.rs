@@ -7,16 +7,15 @@ use std::{
     collections::HashMap,
     net::IpAddr,
     sync::Mutex,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 
 use axum::{
     extract::ConnectInfo,
     extract::Request,
-    http::{header, HeaderMap, HeaderValue},
+    http::{header, HeaderMap, Method},
     response::{IntoResponse, Response},
 };
-use gvm_gateway_domain::GatewayError;
 use serde::Deserialize;
 
 use crate::{
@@ -69,15 +68,15 @@ pub(crate) struct RateLimiter {
     state: Mutex<RateLimitState>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 struct RateLimitState {
     buckets: HashMap<String, RateBucket>,
-    last_pruned_at: u64,
+    last_pruned_at: Option<Instant>,
 }
 
 #[derive(Clone, Debug)]
 struct RateBucket {
-    window_started_at: u64,
+    window_started_at: Instant,
     count: u64,
 }
 
@@ -86,35 +85,21 @@ impl RateLimiter {
         Self {
             config,
             trusted_proxy_cidrs,
-            state: Mutex::new(RateLimitState {
-                buckets: HashMap::new(),
-                last_pruned_at: 0,
-            }),
+            state: Mutex::new(RateLimitState::default()),
         }
     }
 
     pub(crate) fn check_request(&self, request: &Request) -> Option<u64> {
-        let now = now_secs();
-        if let Some(limit) = self.config.global_per_window {
-            if let Some(retry_after) = self.check_key("global".to_string(), limit, now) {
-                return Some(retry_after);
-            }
-        }
-
-        if let Some(limit) = self.config.subject_per_window {
-            return self.check_key(
-                rate_limit_subject(request, &self.trusted_proxy_cidrs),
-                limit,
-                now,
-            );
-        }
-
-        None
+        self.check_request_with_clock(request, Instant::now)
     }
 
-    fn check_key(&self, key: String, limit: u64, now: u64) -> Option<u64> {
-        if limit == 0 {
-            return Some(self.config.window_secs.max(1));
+    fn check_request_with_clock(
+        &self,
+        request: &Request,
+        now: impl FnOnce() -> Instant,
+    ) -> Option<u64> {
+        if self.config.global_per_window.is_none() && self.config.subject_per_window.is_none() {
+            return None;
         }
 
         let window_secs = self.config.window_secs.max(1);
@@ -130,16 +115,53 @@ impl RateLimiter {
             }
         };
 
-        if now.saturating_sub(state.last_pruned_at) >= 1 {
-            prune_expired_buckets(&mut state, now, window_secs);
+        // Take one timestamp under the lock so concurrent requests cannot
+        // apply stale timestamps after a newer request has advanced a window.
+        let now = now();
+        if let Some(limit) = self.config.global_per_window {
+            if let Some(retry_after) =
+                state.check_key("global".to_string(), limit, now, window_secs)
+            {
+                return Some(retry_after);
+            }
         }
 
-        if !state.buckets.contains_key(&key) && state.buckets.len() >= MAX_RATE_LIMIT_BUCKETS {
-            prune_expired_buckets(&mut state, now, window_secs);
-            if state.buckets.len() >= MAX_RATE_LIMIT_BUCKETS {
+        self.config.subject_per_window.and_then(|limit| {
+            state.check_key(
+                rate_limit_subject(request, &self.trusted_proxy_cidrs),
+                limit,
+                now,
+                window_secs,
+            )
+        })
+    }
+}
+
+impl RateLimitState {
+    fn check_key(
+        &mut self,
+        key: String,
+        limit: u64,
+        now: Instant,
+        window_secs: u64,
+    ) -> Option<u64> {
+        if limit == 0 {
+            return Some(window_secs);
+        }
+
+        if self
+            .last_pruned_at
+            .is_none_or(|last| now.saturating_duration_since(last) >= Duration::from_secs(1))
+        {
+            self.prune_expired_buckets(now, window_secs);
+        }
+
+        if !self.buckets.contains_key(&key) && self.buckets.len() >= MAX_RATE_LIMIT_BUCKETS {
+            self.prune_expired_buckets(now, window_secs);
+            if self.buckets.len() >= MAX_RATE_LIMIT_BUCKETS {
                 tracing::warn!(
                     target: "gvm_gateway_rest::rate_limit",
-                    bucket_count = state.buckets.len(),
+                    bucket_count = self.buckets.len(),
                     bucket_limit = MAX_RATE_LIMIT_BUCKETS,
                     "rate_limit_bucket_capacity_exhausted"
                 );
@@ -147,34 +169,36 @@ impl RateLimiter {
             }
         }
 
-        let bucket = state.buckets.entry(key).or_insert_with(|| RateBucket {
+        let bucket = self.buckets.entry(key).or_insert(RateBucket {
             window_started_at: now,
             count: 0,
         });
 
-        if now.saturating_sub(bucket.window_started_at) >= window_secs {
+        let elapsed_secs = now
+            .saturating_duration_since(bucket.window_started_at)
+            .as_secs();
+        if elapsed_secs >= window_secs {
             bucket.window_started_at = now;
             bucket.count = 0;
         }
 
         if bucket.count >= limit {
-            Some(
-                window_secs
-                    .saturating_sub(now.saturating_sub(bucket.window_started_at))
-                    .max(1),
-            )
+            // Subtracting elapsed whole seconds rounds the remaining delay up.
+            Some(window_secs - elapsed_secs)
         } else {
             bucket.count += 1;
             None
         }
     }
-}
 
-fn prune_expired_buckets(state: &mut RateLimitState, now: u64, window_secs: u64) {
-    state
-        .buckets
-        .retain(|_, bucket| now.saturating_sub(bucket.window_started_at) < window_secs);
-    state.last_pruned_at = now;
+    fn prune_expired_buckets(&mut self, now: Instant, window_secs: u64) {
+        self.buckets.retain(|_, bucket| {
+            now.saturating_duration_since(bucket.window_started_at)
+                .as_secs()
+                < window_secs
+        });
+        self.last_pruned_at = Some(now);
+    }
 }
 
 pub(crate) fn is_rate_limited_path(path: &str) -> bool {
@@ -182,22 +206,16 @@ pub(crate) fn is_rate_limited_path(path: &str) -> bool {
 }
 
 pub(crate) fn too_many_requests_response(instance: &str, retry_after_secs: u64) -> Response {
-    let mut response = RestError::from_gateway_error(
-        GatewayError::TooManyRequests(format!(
-            "rate limit exceeded; retry after {retry_after_secs} seconds"
-        )),
-        instance.to_string(),
+    RestError::too_many_requests(
+        format!("rate limit exceeded; retry after {retry_after_secs} seconds"),
+        instance,
     )
-    .into_response();
-    if let Ok(value) = HeaderValue::from_str(&retry_after_secs.to_string()) {
-        response.headers_mut().insert(header::RETRY_AFTER, value);
-    }
-    response
+    .with_retry_after_secs(retry_after_secs)
+    .into_response()
 }
 
 fn rate_limit_subject(request: &Request, trusted_proxy_cidrs: &[TrustedProxyCidr]) -> String {
-    let path = request.uri().path();
-    if path == "/gvm/public/v1/session" {
+    if request.method() == Method::POST && request.uri().path() == "/gvm/public/v1/session" {
         return format!(
             "session-create:{}",
             source_subject(request, trusted_proxy_cidrs)
@@ -231,16 +249,15 @@ fn source_ip(request: &Request, trusted_proxy_cidrs: &[TrustedProxyCidr]) -> Opt
         .get::<ConnectInfo<ClientPeerAddr>>()
         .map(|ConnectInfo(addr)| addr.ip())?;
 
-    if trusted_proxy_cidrs
+    let source = if trusted_proxy_cidrs
         .iter()
         .any(|cidr| cidr.contains(peer_ip))
     {
-        forwarded_for_client_ip(request.headers())
-            .unwrap_or(peer_ip)
-            .into()
+        forwarded_for_client_ip(request.headers()).unwrap_or(peer_ip)
     } else {
-        Some(peer_ip)
-    }
+        peer_ip
+    };
+    Some(source.to_canonical())
 }
 
 fn forwarded_for_client_ip(headers: &HeaderMap) -> Option<IpAddr> {
@@ -263,13 +280,6 @@ fn stable_hash(value: &str) -> String {
             (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
         });
     format!("{hash:016x}")
-}
-
-fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or_default()
 }
 
 #[cfg(test)]

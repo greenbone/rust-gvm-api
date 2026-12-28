@@ -39,6 +39,13 @@ pub struct TrustedProxyCidr {
 impl TrustedProxyCidr {
     /// Returns whether `ip` is inside this configured trusted proxy range.
     pub fn contains(self, ip: IpAddr) -> bool {
+        // For IPv4 ranges, mapped TCP peers represent the same IPv4 host.
+        // Leave IPv6 ranges as configured; in particular a broad IPv6
+        // range does not start matching native IPv4 peers.
+        let ip = match self.network {
+            IpAddr::V4(_) => ip.to_canonical(),
+            IpAddr::V6(_) => ip,
+        };
         match (self.network, ip) {
             (IpAddr::V4(network), IpAddr::V4(ip)) => {
                 ip_to_u32(ip) & ipv4_mask(self.prefix_len)
