@@ -144,6 +144,10 @@ pub struct ResultPage {
     pub data: Vec<ScanResult>,
     /// Pagination metadata.
     pub pagination: Pagination,
+    /// Whether the total was inferred from the current page rather than supplied
+    /// by the backend. Inferred totals cannot identify the last page.
+    #[serde(skip)]
+    pub total_is_estimated: bool,
 }
 
 /// Result list query options.

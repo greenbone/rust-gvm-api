@@ -1318,6 +1318,7 @@ fn test_report(id: &str) -> Report {
 
 fn empty_result_page(query: &ResultQuery) -> ResultPage {
     ResultPage {
+        total_is_estimated: false,
         data: Vec::<ScanResult>::new(),
         pagination: Pagination {
             page: query.page,

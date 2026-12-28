@@ -826,6 +826,7 @@ impl ReportPort for MockReportPort {
         query: &ResultQuery,
     ) -> Result<ResultPage, GatewayError> {
         Ok(ResultPage {
+            total_is_estimated: false,
             data: vec![],
             pagination: gvm_gateway_domain::Pagination {
                 page: query.page,
@@ -998,6 +999,7 @@ pub(crate) struct MockResultPort;
 impl ResultPort for MockResultPort {
     async fn list_results(&self, _: &str, query: &ResultQuery) -> Result<ResultPage, GatewayError> {
         Ok(ResultPage {
+            total_is_estimated: false,
             data: vec![],
             pagination: gvm_gateway_domain::Pagination {
                 page: query.page,

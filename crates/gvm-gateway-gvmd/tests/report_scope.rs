@@ -86,6 +86,38 @@ async fn report_scope_accepts_equivalent_uuid_case_without_rewriting_payload() {
 }
 
 #[tokio::test]
+async fn missing_result_counts_mark_page_length_as_an_estimate() {
+    // The historical fallback keeps the public page metadata intact, but
+    // consumers walking all results must know it isn't a backend total.
+    let response = format!(
+        r#"<get_results_response status="200" status_text="OK"><result id="11111111-1111-4111-8111-111111111111"><name>Scoped result</name><report id="{PATH_REPORT}"/></result></get_results_response>"#
+    );
+    let (adapter, server) = adapter_with_results_xml(&response, GmpVersion::V22_8).await;
+    let query = ResultQuery {
+        page: 1,
+        per_page: 1,
+        ..Default::default()
+    };
+    let page = adapter
+        .get_report_results("scope-session", PATH_REPORT, &query)
+        .await
+        .expect("countless response with a valid scoped result");
+    assert_eq!(page.pagination.total, 1);
+    assert_eq!(page.pagination.total_pages, 1);
+    assert!(page.total_is_estimated);
+    server.shutdown().await;
+
+    let (adapter, server) = adapter_with_result(PATH_REPORT).await;
+    let page = adapter
+        .get_report_results("scope-session", PATH_REPORT, &query)
+        .await
+        .expect("counted response with the same page metadata");
+    assert_eq!(page.pagination.total, 1);
+    assert!(!page.total_is_estimated);
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn protected_scope_applies_to_boolean_results_counts_and_saved_filters() {
     // Each report has high and low findings. The low OR arm must not escape
     // the path report, and pagination counts must be scoped before slicing.

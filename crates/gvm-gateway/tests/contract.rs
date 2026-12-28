@@ -1572,6 +1572,7 @@ struct QodResultPort;
 impl ResultPort for QodResultPort {
     async fn list_results(&self, _: &str, query: &ResultQuery) -> Result<ResultPage, GatewayError> {
         Ok(ResultPage {
+            total_is_estimated: false,
             data: vec![scan_result_response("550e8400-e29b-41d4-a716-446655440000")],
             pagination: Pagination {
                 page: query.page,
@@ -1734,6 +1735,7 @@ impl ReportPort for JsonExportReportPort {
             vec![]
         };
         Ok(ResultPage {
+            total_is_estimated: false,
             data,
             pagination: Pagination {
                 page: query.page,
@@ -2163,6 +2165,7 @@ fn scan_result_response(report_id: &str) -> ScanResult {
 
 fn empty_result_page(query: &ResultQuery) -> ResultPage {
     ResultPage {
+        total_is_estimated: false,
         data: vec![],
         pagination: Pagination {
             page: query.page,

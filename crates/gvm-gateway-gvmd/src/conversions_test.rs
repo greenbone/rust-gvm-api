@@ -42,6 +42,10 @@ impl GvmConnection for ScriptedConnection {
         Ok(())
     }
 
+    fn invalidate(&mut self) {
+        self.connected = false;
+    }
+
     async fn disconnect(&mut self) -> gvm_connection::Result<()> {
         self.connected = false;
         Ok(())

@@ -50,9 +50,11 @@ impl ResultPort for GvmdAdapter {
             .map(result_from_gmp)
             .collect::<Result<Vec<_>, _>>()?;
 
-        let total = gvmd_total(parsed.counts.filtered, parsed.counts.total, items.len());
+        let reported_total = parsed.counts.filtered.or(parsed.counts.total);
+        let total = reported_total.unwrap_or(items.len() as u32);
 
         Ok(ResultPage {
+            total_is_estimated: reported_total.is_none(),
             data: items,
             pagination: paged_pagination(total, query.page, query.per_page),
         })
