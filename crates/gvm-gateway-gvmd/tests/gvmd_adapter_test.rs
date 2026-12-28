@@ -6321,3 +6321,55 @@ async fn inventory_token_empty_success_is_typed_backend_failure_without_secret_d
         server.shutdown().await;
     }
 }
+
+#[tokio::test]
+async fn cancelled_buffered_report_read_cannot_reuse_the_gvmd_connection() {
+    // Drop the report future only after the backend receives it, while its response
+    // is withheld. A subsequent command must not be sent on that connection.
+    let server = MockGmpServer::builder()
+        .mode(ServerMode::Stateful)
+        .version(MockVersion::V22_7)
+        .inject_fault(Fault::on_command(
+            "get_reports",
+            FaultKind::Delay(Duration::from_secs(30)),
+        ))
+        .unix_socket_auto()
+        .build()
+        .await
+        .unwrap();
+    let adapter = GvmdAdapter::unix_socket(server.socket_path().unwrap());
+    adapter
+        .connect_session("export", "admin", "admin")
+        .await
+        .unwrap();
+    let id = uuid::Uuid::new_v4().to_string();
+    let opts = GetReportOpts::default();
+    {
+        let report = adapter.get_report("export", &id, &opts);
+        tokio::pin!(report);
+        tokio::select! {
+            result = &mut report => panic!("report read completed while reply was withheld: {result:?}"),
+            observed = tokio::time::timeout(Duration::from_secs(5), async {
+                while !server.command_history().iter().any(|entry| entry.command_name() == "get_reports") {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            }) => observed.expect("backend receives report request"),
+        }
+    }
+
+    let result = tokio::time::timeout(
+        Duration::from_secs(2),
+        adapter.list_targets("export", &TargetQuery::default()),
+    )
+    .await
+    .expect("disconnected session fails without waiting for the old reply");
+    assert!(matches!(
+        result,
+        Err(GatewayError::BackendUnavailable(_) | GatewayError::SessionInvalidated(_))
+    ));
+    assert!(!server
+        .command_history()
+        .iter()
+        .any(|entry| entry.command_name() == "get_targets"));
+    server.shutdown().await;
+}

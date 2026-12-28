@@ -1,3 +1,10 @@
+# Buffered exchange cancellation (#802)
+
+The workspace pins rust-gvm `bf126cffae07aeffb150aa04bd420ed49cc45261`
+(merged upstream PR #920). If a report deadline or cancellation drops an
+in-progress buffered exchange, rust-gvm invalidates the transport before the
+shared client can be reused. This applies to both rendered and JSON exports.
+
 # Backend JWT lifecycle addition (#786)
 
 The immutable workspace dependency adopts merged rust-gvm PR #905 at
