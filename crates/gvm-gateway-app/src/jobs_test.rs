@@ -11,6 +11,8 @@ use async_trait::async_trait;
 use gvm_gateway_domain::*;
 use tokio::sync::Semaphore;
 
+use super::JSON_EXPORT_PAGE_SIZE;
+
 use crate::{
     test_support::{test_ports, MockAuthPort},
     GatewayService,
@@ -23,6 +25,8 @@ const EXPORT_ID: &str = "123e4567-e89b-12d3-a456-426614174222";
 #[derive(Default)]
 struct LifecycleState {
     calls: Vec<&'static str>,
+    result_pages: VecDeque<ResultPage>,
+    result_queries: Vec<ResultQuery>,
     states: VecDeque<BackendReportExportState>,
     last_state: Option<BackendReportExportState>,
     create_error: bool,
@@ -196,10 +200,16 @@ impl ReportPort for LifecycleReportPort {
         _: &str,
         query: &ResultQuery,
     ) -> Result<ResultPage, GatewayError> {
-        Ok(ResultPage {
-            data: vec![],
-            pagination: pagination(query.page, query.per_page, 0),
-        })
+        let mut state = self.state.lock().unwrap();
+        state.result_queries.push(query.clone());
+        Ok(state
+            .result_pages
+            .pop_front()
+            .unwrap_or_else(|| ResultPage {
+                total_is_estimated: false,
+                data: vec![],
+                pagination: pagination(query.page, query.per_page, 0),
+            }))
     }
 
     async fn get_report_vulnerabilities(
@@ -335,6 +345,45 @@ async fn start_job(service: &GatewayService, token: &str) -> ReportExportJob {
         .expect("job should be accepted")
 }
 
+async fn start_json_job(service: &GatewayService, token: &str) -> ReportExportJob {
+    service
+        .create_report_export_job(
+            token,
+            REPORT_ID,
+            CreateReportExportRequest::Json(JsonReportExportRequest {
+                filter: Some("severity>0".to_string()),
+                filter_id: None,
+            }),
+        )
+        .await
+        .expect("job should be accepted")
+}
+
+fn estimated_result_page(page: u32, ids: std::ops::Range<u32>) -> ResultPage {
+    let count = ids.len() as u32;
+    ResultPage {
+        total_is_estimated: true,
+        pagination: pagination(page, JSON_EXPORT_PAGE_SIZE, count),
+        data: ids
+            .map(|index| ScanResult {
+                id: index.to_string(),
+                name: "finding".to_string(),
+                host: None,
+                port: None,
+                severity: None,
+                threat: None,
+                qod: None,
+                nvt: None,
+                description: None,
+                task: None,
+                report: None,
+                hosts_count: None,
+                occurrences: None,
+            })
+            .collect(),
+    }
+}
+
 async fn wait_for_terminal(service: &GatewayService, token: &str, job_id: &str) -> ReportExportJob {
     for _ in 0..1_000 {
         let job = service.get_job(token, job_id).await.unwrap();
@@ -376,6 +425,58 @@ fn pagination(page: u32, per_page: u32, total: u32) -> Pagination {
         total,
         total_pages: u32::from(total > 0),
     }
+}
+
+#[tokio::test]
+async fn json_export_reads_past_a_full_page_with_missing_counts() {
+    // When each response supplies only its own row count, a full page is not
+    // evidence that the artifact is complete. A short page ends the export.
+    let port = Arc::new(LifecycleReportPort::new([]));
+    port.state.lock().unwrap().result_pages.extend([
+        estimated_result_page(1, 0..JSON_EXPORT_PAGE_SIZE),
+        estimated_result_page(2, JSON_EXPORT_PAGE_SIZE..JSON_EXPORT_PAGE_SIZE + 1),
+    ]);
+    let service = service(Arc::clone(&port));
+    let session = service.session_manager().create("admin").unwrap();
+    let job = start_json_job(&service, &session.token).await;
+
+    let terminal = wait_for_terminal(&service, &session.token, &job.id).await;
+    assert_eq!(terminal.status, JobStatus::Succeeded);
+    let artifact = service
+        .download_job_result(&session.token, &job.id)
+        .await
+        .unwrap();
+    let export: ReportJsonExport = serde_json::from_slice(&artifact.bytes).unwrap();
+    assert_eq!(export.results.len(), JSON_EXPORT_PAGE_SIZE as usize + 1);
+    assert_eq!(
+        export.results.last().unwrap().id,
+        JSON_EXPORT_PAGE_SIZE.to_string()
+    );
+    let state = port.state.lock().unwrap();
+    assert_eq!(state.result_queries.len(), 2);
+    for (query, expected_page) in state.result_queries.iter().zip([1, 2]) {
+        assert_eq!(query.page, expected_page);
+        assert_eq!(query.per_page, JSON_EXPORT_PAGE_SIZE);
+        assert_eq!(query.filter_string.as_deref(), Some("severity>0"));
+    }
+}
+
+#[tokio::test]
+async fn json_export_fails_when_a_countless_backend_repeats_a_full_page() {
+    // A backend ignoring the requested offset cannot produce a complete export.
+    let port = Arc::new(LifecycleReportPort::new([]));
+    port.state.lock().unwrap().result_pages.extend([
+        estimated_result_page(1, 0..JSON_EXPORT_PAGE_SIZE),
+        estimated_result_page(2, 0..JSON_EXPORT_PAGE_SIZE),
+    ]);
+    let service = service(Arc::clone(&port));
+    let session = service.session_manager().create("admin").unwrap();
+    let job = start_json_job(&service, &session.token).await;
+
+    let terminal = wait_for_terminal(&service, &session.token, &job.id).await;
+    assert_eq!(terminal.status, JobStatus::Failed);
+    assert!(terminal.result.is_none());
+    assert_eq!(port.state.lock().unwrap().result_queries.len(), 2);
 }
 
 #[tokio::test]

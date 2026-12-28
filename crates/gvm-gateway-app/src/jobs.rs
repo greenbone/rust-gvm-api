@@ -4,7 +4,7 @@
 //! Asynchronous job use cases.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     future::Future,
     sync::{Arc, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -501,7 +501,8 @@ impl GatewayService {
             .await?;
         report.results.clear();
 
-        let mut page = 1;
+        let mut page = 1u32;
+        let mut seen_ids = HashSet::new();
         let mut results = Vec::new();
         loop {
             let result_page = self
@@ -518,14 +519,31 @@ impl GatewayService {
                 )
                 .await?;
 
-            let total_pages = result_page.pagination.total_pages;
             let item_count = result_page.data.len();
+            // The backend must advance, even when it cannot supply a count.
+            // Repeated rows mean the export cannot establish a complete result set.
+            if result_page
+                .data
+                .iter()
+                .any(|result| !seen_ids.insert(result.id.clone()))
+            {
+                return Err(GatewayError::BackendUnavailable(
+                    "report result pagination returned duplicate results".to_string(),
+                ));
+            }
             results.extend(result_page.data);
 
-            if item_count == 0 || page >= total_pages {
+            let is_last_page = if result_page.total_is_estimated {
+                item_count < JSON_EXPORT_PAGE_SIZE as usize
+            } else {
+                page >= result_page.pagination.total_pages
+            };
+            if item_count == 0 || is_last_page {
                 break;
             }
-            page += 1;
+            page = page.checked_add(1).ok_or_else(|| {
+                GatewayError::BackendUnavailable("report result pagination overflowed".to_string())
+            })?;
         }
 
         let export = ReportJsonExport {
