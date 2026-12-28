@@ -132,7 +132,7 @@ services:
     # Pin the 26.43.0 all-features build: it advertises GMP 22.8 and includes
     # the repeatable-download, retention-only contract required by rust-gvm's
     # typed report-export operation.
-    image: ${GVMD_IMAGE:-ghcr.io/greenbone/gvmd:all-features-26.47.0@sha256:e335610eaa5977f7430f08cccce33081809061a2611db5ee1b7d6660638ebfee}
+    image: ${GVMD_IMAGE:-ghcr.io/greenbone/gvmd:all-features-26.48.0@sha256:0d2b6589402c2a0b80f7a810b4b204d73f537a6e6491807519b2a7a32ae4aa15}
     volumes:
       - gvmd_data_vol:/var/lib/gvm
       - data_objects_vol:/var/lib/gvm/data-objects/gvmd
