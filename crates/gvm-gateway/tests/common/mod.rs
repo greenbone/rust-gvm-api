@@ -53,7 +53,7 @@ fn static_gateway_service(
     )
 }
 
-fn live_gateway_service(
+pub fn live_gateway_service(
     target_adapter: GvmdAdapter,
     sessions: Arc<SessionManager>,
 ) -> GatewayService {

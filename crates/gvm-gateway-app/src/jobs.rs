@@ -306,6 +306,7 @@ impl GatewayService {
                 let _ = self.mark_job_succeeded(&job_id, artifact);
             }
             Err(error) => {
+                self.invalidate_backend_session(&session_token, &error);
                 if !self.job_cancellation_requested(&job_id).unwrap_or(true) {
                     let _ = self.mark_job_failed(&job_id, error);
                 } else {

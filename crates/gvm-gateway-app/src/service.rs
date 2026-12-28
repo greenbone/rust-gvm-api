@@ -184,6 +184,7 @@ impl GatewayService {
                     Ok(result)
                 }
                 Err(err) => {
+                    self.invalidate_backend_session(session_token, &err);
                     emit_audit_event(
                         "command.execution",
                         "failure",

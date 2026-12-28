@@ -14,7 +14,7 @@ use std::{
 
 use async_trait::async_trait;
 use gvm_client::{CommandSupport, GmpClient, GvmError};
-use gvm_connection::UnixSocketConnection;
+use gvm_connection::{GvmConnection, UnixSocketConnection};
 use gvm_gateway_domain::{
     Alert, AlertPage, AlertPort, AlertQuery, AssetQuery, AuthPort, BackendReportExport,
     BackendReportExportState, CertBundAdvisory, CertBundAdvisoryPage, Cpe, CpePage,
@@ -327,7 +327,7 @@ impl GvmdAdapter {
             .ok_or_else(|| GatewayError::SessionInvalidated("missing gvmd session".to_string()))
     }
 
-    async fn execute_with_session<R: GmpRequest>(
+    async fn execute_with_session<R: GmpRequest + 'static>(
         &self,
         session_token: &str,
         operation: &'static str,
@@ -351,31 +351,13 @@ impl GvmdAdapter {
             Box<dyn Future<Output = Result<T, GvmError>> + Send + 'client>,
         >,
     {
-        let client = self.session_client(session_token)?;
-        let span = info_span!(
-            "gvmd.request",
-            otel_name = "gvmd.request",
-            session_id = %safe_session_id(session_token),
-            gvmd_operation = operation,
-            gvmd_endpoint = %self.socket_path.display(),
-            gvmd_status = field::Empty,
-        );
-
-        async move {
-            let mut client = client.lock().await?;
-            if client.command_support(command) == CommandSupport::RequiresDiscovery {
-                client
-                    .discover_commands()
-                    .await
-                    .map_err(map_report_export_gvm_error)?;
-            }
-            let response = execute(&mut client)
-                .await
-                .map_err(map_report_export_gvm_error)?;
-            tracing::Span::current().record("gvmd_status", field::display("ok"));
-            Ok(response)
-        }
-        .instrument(span)
+        self.execute_session_command(
+            session_token,
+            operation,
+            Some(command),
+            execute,
+            map_report_export_gvm_error,
+        )
         .await
     }
 
@@ -387,10 +369,37 @@ impl GvmdAdapter {
         map_error: F,
     ) -> Result<R::Response, GatewayError>
     where
-        R: GmpRequest,
+        R: GmpRequest + 'static,
         F: Fn(GvmError) -> GatewayError,
     {
-        let client = self.session_client(session_token)?;
+        let command = request.command().map(|command| command.wire_name());
+        self.execute_session_command(
+            session_token,
+            operation,
+            command,
+            |client| Box::pin(client.execute(request)),
+            map_error,
+        )
+        .await
+    }
+
+    async fn execute_session_command<T, F, M>(
+        &self,
+        session_token: &str,
+        operation: &'static str,
+        command: Option<&str>,
+        execute: F,
+        map_error: M,
+    ) -> Result<T, GatewayError>
+    where
+        F: for<'client> FnOnce(
+            &'client mut GmpClient<UnixSocketConnection>,
+        ) -> Pin<
+            Box<dyn Future<Output = Result<T, GvmError>> + Send + 'client>,
+        >,
+        M: FnOnce(GvmError) -> GatewayError,
+    {
+        let shared_client = self.session_client(session_token)?;
         let span = info_span!(
             "gvmd.request",
             otel_name = "gvmd.request",
@@ -401,18 +410,53 @@ impl GvmdAdapter {
         );
 
         async move {
-            let mut client = client.lock().await?;
-            if request.command().is_some_and(|command| {
-                client.command_support(command.wire_name()) == CommandSupport::RequiresDiscovery
-            }) {
-                client.discover_commands().await.map_err(&map_error)?;
+            let mut client = shared_client.lock().await?;
+            // Already queued requests may still have the retired Arc. Never
+            // send another command once its transport is disconnected.
+            if !client.connection().is_connected() {
+                return Err(self.retire_session_client(session_token, &shared_client));
             }
-            let response = client.execute(request).await.map_err(map_error)?;
+            let result = async {
+                if command.is_some_and(|command| {
+                    client.command_support(command) == CommandSupport::RequiresDiscovery
+                }) {
+                    client.discover_commands().await?;
+                }
+                execute(&mut client).await
+            }
+            .await;
+
+            // Use the transport's authoritative state rather than treating
+            // server status, request, or parsing errors as disconnects.
+            if !client.connection().is_connected() {
+                return Err(self.retire_session_client(session_token, &shared_client));
+            }
+            let result = result.map_err(map_error)?;
             tracing::Span::current().record("gvmd_status", field::display("ok"));
-            Ok(response)
+            Ok(result)
         }
         .instrument(span)
         .await
+    }
+
+    fn retire_session_client(
+        &self,
+        session_token: &str,
+        dead_client: &SharedClient,
+    ) -> GatewayError {
+        let digest = SessionTokenDigest::from_token(session_token);
+        match self.sessions.lock() {
+            Ok(mut sessions) => {
+                if sessions
+                    .get(&digest)
+                    .is_some_and(|client| Arc::ptr_eq(client, dead_client))
+                {
+                    sessions.remove(&digest);
+                }
+            }
+            Err(_) => tracing::warn!(session_id = %digest, "could not retire gvmd client"),
+        }
+        GatewayError::SessionInvalidated("gvmd connection closed; authenticate again".into())
     }
 
     async fn get_gmp_user(&self, session_token: &str, id: &str) -> Result<GmpUser, GatewayError> {
