@@ -86,12 +86,11 @@ fn absent_and_empty_truncated_subsets_do_not_conflate() {
         assert_eq!(objects.counts.computer.disabled, None);
     }
 }
-#[test]
-fn upstream_request_defaults_are_retained_and_only_read_command_is_selected() {
-    // No create/modify request exists on the discovery execution path.
-    use gvm_gmp::GmpRequestCodec;
-    let input = domain::ActiveDirectorySearchInput {
-        credential_id: "123e4567-e89b-12d3-a456-426614174000".into(),
+const CREDENTIAL_ID: &str = "123e4567-e89b-12d3-a456-426614174000";
+
+fn search_input() -> domain::ActiveDirectorySearchInput {
+    domain::ActiveDirectorySearchInput {
+        credential_id: CREDENTIAL_ID.into(),
         scope: None,
         max_results: None,
         include_disabled_computers: None,
@@ -101,7 +100,14 @@ fn upstream_request_defaults_are_retained_and_only_read_command_is_selected() {
         base_dn: None,
         group_dn: None,
         object_types: None,
-    };
+    }
+}
+
+#[test]
+fn upstream_request_defaults_are_retained_and_only_read_command_is_selected() {
+    // No create/modify request exists on the discovery execution path.
+    use gvm_gmp::GmpRequestCodec;
+    let input = search_input();
     let request = request_from_input(input).unwrap();
     assert!(
         request.scope.is_none()
@@ -203,16 +209,9 @@ async fn built_in_mock_is_not_live_ad_and_search_never_creates_targets_or_tasks(
         .unwrap();
     server.clear_history();
     let input = domain::ActiveDirectorySearchInput {
-        credential_id: "123e4567-e89b-12d3-a456-426614174000".into(),
-        scope: None,
-        max_results: None,
-        include_disabled_computers: None,
         targets: Some(true),
         tasks: Some(true),
-        details: None,
-        base_dn: None,
-        group_dn: None,
-        object_types: None,
+        ..search_input()
     };
     let result = adapter
         .search_active_directory_objects("ad-search-test", input)

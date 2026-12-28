@@ -639,8 +639,10 @@ AD/TLS interoperability qualification.
 `POST /active-directory/object-searches` is an authenticated, read-only controller
 search using a saved credentialId. Optional scope, limit, disabled-computer,
 expansion and DN selectors preserve backend defaults. tasks=true requires explicit
-targets=true; maxResults is bounded to 1–1000. No target, task or stored search is
-created. Directory DNs stay in the JSON body, never URL selectors or telemetry.
+targets=true. Explicit maxResults accepts 1–10,000; omission uses the backend's
+configured ceiling (default 1,000). The backend can reject a request above its
+ceiling; the gateway does not clamp or retry it. No target, task or stored search
+is created. Directory DNs stay in the JSON body, never URL selectors or telemetry.
 Responses use Cache-Control: no-store and preserve absent versus empty collections,
 fetched-subset counts, truncation, optional SPN/target/task arrays and authorized
 configuration references. No invented pagination or completeness guarantee.

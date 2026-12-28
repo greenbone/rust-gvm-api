@@ -38,7 +38,7 @@ fn bounded_selectors_reject_bad_types_nulls_and_combinations() {
         ("scope", vec![json!("BASE"), json!(true)]),
         (
             "maxResults",
-            vec![json!(0), json!(1001), json!(-1), json!(1.5)],
+            vec![json!(0), json!(10_001), json!(-1), json!(1.5)],
         ),
         ("baseDn", vec![json!("")]),
         ("groupDn", vec![json!("")]),
@@ -65,6 +65,14 @@ fn bounded_selectors_reject_bad_types_nulls_and_combinations() {
     }
     for value in bad {
         assert!(parse(value).is_err());
+    }
+}
+#[test]
+fn explicit_search_limits_above_the_old_cap_survive_rest_validation() {
+    // The API checks the protocol range, not a deployment's configured ceiling.
+    for limit in [1, 1000, 1001, 10_000] {
+        let input = parse(json!({"credentialId": ID, "maxResults": limit})).unwrap();
+        assert_eq!(input.max_results, Some(limit));
     }
 }
 #[test]
@@ -107,7 +115,9 @@ fn generated_schema_exposes_the_bounded_search_contract() {
         json!({"type": "string", "const": "no-store"})
     );
     let input = &api["components"]["schemas"]["ActiveDirectorySearchInput"];
-    assert_eq!(input["properties"]["maxResults"]["maximum"], 1000);
+    let limit = &input["properties"]["maxResults"];
+    assert_eq!(limit["minimum"], 1);
+    assert_eq!(limit["maximum"], 10_000);
 }
 
 use std::sync::Arc;
@@ -257,6 +267,14 @@ fn generated_and_curated_directory_shapes_have_identical_fields_and_optionality(
             "optionality: {name}"
         );
     }
+    for bound in ["minimum", "maximum"] {
+        assert_eq!(
+            gs["ActiveDirectorySearchInput"]["properties"]["maxResults"][bound],
+            cs["ActiveDirectorySearchInput"]["properties"]["maxResults"][bound],
+            "maxResults {bound}"
+        );
+    }
+
     fn enum_values(schema: &Value, schemas: &Value) -> BTreeSet<String> {
         if let Some(name) = schema["$ref"]
             .as_str()

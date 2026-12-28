@@ -295,7 +295,7 @@ impl E2eHarness {
         let status = response.status();
 
         if status == StatusCode::OK {
-            let _page: ResultList = response
+            let _page: ReportVulnerabilityList = response
                 .json()
                 .await
                 .context("parse report-detail support probe response body as JSON")?;

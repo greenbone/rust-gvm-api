@@ -195,13 +195,14 @@ pub struct ActiveDirectorySearchInput {
         deserialize_with = "present"
     )]
     pub scope: Option<ActiveDirectorySearchScope>,
-    /// Observed value; optional values preserve absence.
+    /// Explicit fetch limit from 1 to 10,000. Omit to use the backend-configured
+    /// ceiling (default 1,000). The backend can reject requests above its ceiling.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         deserialize_with = "present"
     )]
-    #[schemars(range(min = 1, max = 1000))]
+    #[schemars(range(min = 1, max = 10_000))]
     pub max_results: Option<u32>,
     /// Observed value; optional values preserve absence.
     #[serde(
