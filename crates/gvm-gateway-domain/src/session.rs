@@ -177,7 +177,7 @@ impl Default for SessionLimits {
 #[derive(Clone, Debug)]
 struct StoredSession {
     user: String,
-    state: SessionState,
+    state: Option<SessionState>, // None until backend authentication completes.
     created_at: u64,
     last_used_at: u64,
     hold_count: u64,
@@ -186,9 +186,60 @@ struct StoredSession {
 impl StoredSession {
     fn is_expired_at(&self, now: u64, idle_timeout_secs: u64) -> bool {
         match self.state {
-            SessionState::Active if self.hold_count > 0 => false,
-            SessionState::Active => now.saturating_sub(self.last_used_at) >= idle_timeout_secs,
-            SessionState::Expired => true,
+            None => false,
+            Some(SessionState::Active) => {
+                self.hold_count == 0 && now.saturating_sub(self.last_used_at) >= idle_timeout_secs
+            }
+            Some(SessionState::Expired) => true,
+        }
+    }
+}
+
+/// A capacity reservation for a session that is not yet usable.
+pub struct SessionReservation {
+    manager: SessionManager,
+    token: String,
+    digest: SessionTokenDigest,
+}
+
+impl SessionReservation {
+    /// Token to associate with the backend connection during authentication.
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+
+    /// Publish an authenticated session and start its idle timer.
+    pub fn activate(mut self) -> Result<Session, GatewayError> {
+        let mut guard = self.manager.inner.lock().map_err(|_| {
+            GatewayError::BackendUnavailable("session registry unavailable".to_string())
+        })?;
+        let stored = guard
+            .get_mut(&self.digest)
+            .filter(|stored| stored.state.is_none())
+            .ok_or_else(|| {
+                GatewayError::SessionInvalidated("missing session reservation".into())
+            })?;
+        let now = now_secs();
+        stored.created_at = now;
+        stored.last_used_at = now;
+        stored.state = Some(SessionState::Active);
+        Ok(Session {
+            token: std::mem::take(&mut self.token),
+            user: stored.user.clone(),
+            state: SessionState::Active,
+        })
+    }
+}
+
+impl Drop for SessionReservation {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.manager.inner.lock() {
+            if guard
+                .get(&self.digest)
+                .is_some_and(|stored| stored.state.is_none())
+            {
+                guard.remove(&self.digest);
+            }
         }
     }
 }
@@ -277,16 +328,21 @@ impl SessionManager {
         &self,
         user: impl Into<String>,
     ) -> Result<(Session, Vec<SessionTokenDigest>), GatewayError> {
+        let (reservation, expired) = self.reserve_draining_expired(user)?;
+        Ok((reservation.activate()?, expired))
+    }
+
+    /// Reserve capacity while backend authentication is pending. Pending
+    /// sessions are neither usable nor idle-expirable. Dropping the
+    /// reservation without activating it releases its capacity.
+    pub fn reserve_draining_expired(
+        &self,
+        user: impl Into<String>,
+    ) -> Result<(SessionReservation, Vec<SessionTokenDigest>), GatewayError> {
         let user = user.into();
         let token = format!("gvm_sess_{}", uuid::Uuid::new_v4().simple());
+        let digest = SessionTokenDigest::from_token(&token);
         let now = now_secs();
-        let session = StoredSession {
-            user: user.clone(),
-            state: SessionState::Active,
-            created_at: now,
-            last_used_at: now,
-            hold_count: 0,
-        };
         let mut guard = self.inner.lock().map_err(|_| {
             GatewayError::BackendUnavailable("session registry unavailable".to_string())
         })?;
@@ -295,12 +351,21 @@ impl SessionManager {
         for token_digest in &expired_tokens {
             guard.remove(token_digest);
         }
-        guard.insert(SessionTokenDigest::from_token(&token), session);
-        Ok((
-            Session {
-                token,
+        guard.insert(
+            digest,
+            StoredSession {
                 user,
-                state: SessionState::Active,
+                state: None,
+                created_at: 0,
+                last_used_at: 0,
+                hold_count: 0,
+            },
+        );
+        Ok((
+            SessionReservation {
+                manager: self.clone(),
+                token,
+                digest,
             },
             expired_tokens,
         ))
@@ -312,10 +377,12 @@ impl SessionManager {
             GatewayError::BackendUnavailable("session registry unavailable".to_string())
         })?;
         let token_digest = SessionTokenDigest::from_token(token);
-        Ok(guard.get(&token_digest).map(|stored| Session {
-            token: token.to_string(),
-            user: stored.user.clone(),
-            state: stored.state.clone(),
+        Ok(guard.get(&token_digest).and_then(|stored| {
+            Some(Session {
+                token: token.to_string(),
+                user: stored.user.clone(),
+                state: stored.state.clone()?,
+            })
         }))
     }
 
@@ -329,6 +396,7 @@ impl SessionManager {
         let token_digest = SessionTokenDigest::from_token(token);
         let stored = guard
             .get(&token_digest)
+            .filter(|stored| stored.state.is_some())
             .ok_or_else(|| GatewayError::NotFound("session not found".to_string()))?;
 
         let (state, expires_in) = if stored.is_expired_at(now, self.idle_timeout_secs) {
@@ -360,10 +428,11 @@ impl SessionManager {
         let token_digest = SessionTokenDigest::from_token(token);
         let stored = guard
             .get_mut(&token_digest)
+            .filter(|stored| stored.state.is_some())
             .ok_or_else(|| GatewayError::SessionInvalidated("missing session".to_string()))?;
 
         if stored.is_expired_at(now, self.idle_timeout_secs) {
-            stored.state = SessionState::Expired;
+            stored.state = Some(SessionState::Expired);
             return Err(GatewayError::SessionExpired("session expired".to_string()));
         }
 
@@ -385,10 +454,11 @@ impl SessionManager {
         let token_digest = SessionTokenDigest::from_token(token);
         let stored = guard
             .get_mut(&token_digest)
+            .filter(|stored| stored.state.is_some())
             .ok_or_else(|| GatewayError::SessionInvalidated("missing session".to_string()))?;
 
         if stored.is_expired_at(now, self.idle_timeout_secs) {
-            stored.state = SessionState::Expired;
+            stored.state = Some(SessionState::Expired);
             return Err(GatewayError::SessionExpired("session expired".to_string()));
         }
 
@@ -408,8 +478,9 @@ impl SessionManager {
         let token_digest = SessionTokenDigest::from_token(token);
         let stored = guard
             .get_mut(&token_digest)
+            .filter(|stored| stored.state.is_some())
             .ok_or_else(|| GatewayError::SessionInvalidated("missing session".to_string()))?;
-        stored.state = SessionState::Expired;
+        stored.state = Some(SessionState::Expired);
         Ok(())
     }
 
@@ -430,17 +501,22 @@ impl SessionManager {
 
     /// Remove an existing session.
     pub fn remove(&self, token: &str) -> Result<Option<Session>, GatewayError> {
-        let removed = self
-            .inner
-            .lock()
-            .map_err(|_| {
-                GatewayError::BackendUnavailable("session registry unavailable".to_string())
-            })?
-            .remove(&SessionTokenDigest::from_token(token));
-        Ok(removed.map(|stored| Session {
-            token: token.to_string(),
-            user: stored.user,
-            state: stored.state,
+        let mut guard = self.inner.lock().map_err(|_| {
+            GatewayError::BackendUnavailable("session registry unavailable".to_string())
+        })?;
+        let digest = SessionTokenDigest::from_token(token);
+        if guard
+            .get(&digest)
+            .is_some_and(|stored| stored.state.is_none())
+        {
+            return Ok(None);
+        }
+        Ok(guard.remove(&digest).and_then(|stored| {
+            Some(Session {
+                token: token.to_string(),
+                user: stored.user,
+                state: stored.state?,
+            })
         }))
     }
 }

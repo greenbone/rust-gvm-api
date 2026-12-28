@@ -59,7 +59,8 @@ pub trait AuthPort: Send + Sync + 'static {
     /// Authenticate and establish a backend connection for the session.
     ///
     /// Returns the GMP version negotiated for the authenticated backend
-    /// connection.
+    /// connection. The backend connection must only be registered on
+    /// successful completion; failure or cancellation discards it.
     async fn authenticate_session(
         &self,
         session_token: &str,

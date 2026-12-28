@@ -56,8 +56,9 @@ pub use scan_configs::*;
 pub use scanners::*;
 pub use schedules::*;
 pub use session::{
-    Session, SessionCreated, SessionHold, SessionInfo, SessionLimits, SessionManager, SessionState,
-    SessionTokenDigest, DEFAULT_MAX_GLOBAL_SESSIONS, DEFAULT_MAX_SESSIONS_PER_USER,
+    Session, SessionCreated, SessionHold, SessionInfo, SessionLimits, SessionManager,
+    SessionReservation, SessionState, SessionTokenDigest, DEFAULT_MAX_GLOBAL_SESSIONS,
+    DEFAULT_MAX_SESSIONS_PER_USER,
 };
 pub use specialized_targets::*;
 pub use supporting_resources::*;

@@ -45,33 +45,47 @@ impl GatewayService {
         );
 
         async move {
-            let (session, expired_session_digests) =
-                self.sessions.create_draining_expired(username)?;
-            disconnect_expired_sessions(
-                Arc::clone(&self.auth),
-                username,
-                expired_session_digests,
-                "session.create",
-            )
-            .await;
+            let (reservation, expired_session_digests) =
+                self.sessions.reserve_draining_expired(username)?;
+            if !expired_session_digests.is_empty() {
+                // These entries have already been drained. Finish disconnecting
+                // them even if the new login is cancelled while waiting.
+                let auth = Arc::clone(&self.auth);
+                let username = username.to_owned();
+                tokio::spawn(
+                    async move {
+                        disconnect_expired_sessions(
+                            auth,
+                            &username,
+                            expired_session_digests,
+                            "session.create",
+                        )
+                        .await;
+                    }
+                    .in_current_span(),
+                )
+                .await
+                .map_err(|_| {
+                    GatewayError::Internal("expired session cleanup task failed".into())
+                })?;
+            }
             tracing::Span::current().record(
                 "session_id",
-                field::display(safe_session_id(&session.token)),
+                field::display(safe_session_id(reservation.token())),
             );
 
             let gmp_version = match self
                 .auth
-                .authenticate_session(&session.token, username, password)
+                .authenticate_session(reservation.token(), username, password)
                 .await
             {
                 Ok(version) => version,
                 Err(err) => {
-                    let _ = self.sessions.remove(&session.token);
                     emit_audit_event(
                         "session.create",
                         "failure",
                         username,
-                        Some(&session.token),
+                        Some(reservation.token()),
                         None,
                         None,
                         Some(&err),
@@ -79,6 +93,7 @@ impl GatewayService {
                     return Err(err);
                 }
             };
+            let session = reservation.activate()?;
 
             emit_audit_event(
                 "session.create",

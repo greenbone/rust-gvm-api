@@ -4,9 +4,12 @@
 use super::SessionReaper;
 use crate::test_support::*;
 use crate::GatewayService;
-use gvm_gateway_domain::{GatewayError, SessionLimits, SessionManager, SessionTokenDigest};
-use std::sync::Arc;
+use gvm_gateway_domain::{
+    AuthPort, GatewayError, SessionLimits, SessionManager, SessionTokenDigest,
+};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::sync::Notify;
 
 fn create_test_service_with_auth_and_sessions(
     auth: Arc<MockAuthPort>,
@@ -98,6 +101,104 @@ async fn service_create_session_auth_failure_rolls_back() {
 
     let result = service.create_session("admin", "wrong").await;
     assert!(matches!(result, Err(GatewayError::Unauthorized(_))));
+}
+
+#[derive(Default)]
+struct PausedAuthentication {
+    started: Notify,
+    resume: Notify,
+    token: Mutex<String>,
+}
+
+#[async_trait::async_trait]
+impl AuthPort for PausedAuthentication {
+    async fn authenticate_session(
+        &self,
+        token: &str,
+        _username: &str,
+        _password: &str,
+    ) -> Result<String, GatewayError> {
+        *self.token.lock().unwrap() = token.to_owned();
+        self.started.notify_one();
+        self.resume.notified().await;
+        Ok("22.7".to_owned())
+    }
+
+    async fn disconnect_session(&self, _: &SessionTokenDigest) -> Result<(), GatewayError> {
+        Ok(())
+    }
+}
+
+/// A sweep that would expire any active session must not touch a pending
+/// login, and admission still counts that login against capacity.
+#[tokio::test]
+async fn pending_authentication_survives_sweep() {
+    let auth = Arc::new(PausedAuthentication::default());
+    let sessions = Arc::new(SessionManager::with_limits(
+        0,
+        SessionLimits {
+            max_global: Some(1),
+            max_per_user: None,
+        },
+    ));
+    let mut ports = test_ports();
+    ports.auth = auth.clone();
+    let service = GatewayService::new(ports, Arc::clone(&sessions));
+    let login = tokio::spawn(async move { service.create_session("alice", "secret").await });
+
+    auth.started.notified().await;
+    let pending_token = auth.token.lock().unwrap().clone();
+    assert!(matches!(
+        sessions.get_info(&pending_token),
+        Err(GatewayError::NotFound(_))
+    ));
+    assert!(matches!(
+        sessions.touch(&pending_token),
+        Err(GatewayError::SessionInvalidated(_))
+    ));
+    let reaper = SessionReaper::new(Arc::clone(&sessions), auth.clone());
+    reaper.sweep_once_for_test().await;
+    assert!(matches!(
+        sessions.create("bob"),
+        Err(GatewayError::TooManyRequests(_))
+    ));
+
+    auth.resume.notify_one();
+    let created = login.await.unwrap().unwrap();
+    assert_eq!(created.token, pending_token);
+    assert_eq!(
+        sessions.drain_expired().unwrap(),
+        vec![SessionTokenDigest::from_token(&created.token)]
+    );
+}
+
+/// Dropping an in-flight login releases its capacity and leaves no session.
+#[tokio::test]
+async fn cancelling_pending_authentication_releases_capacity() {
+    let auth = Arc::new(PausedAuthentication::default());
+    let sessions = Arc::new(SessionManager::with_limits(
+        300,
+        SessionLimits {
+            max_global: None,
+            max_per_user: Some(1),
+        },
+    ));
+    let mut ports = test_ports();
+    ports.auth = auth.clone();
+    let service = GatewayService::new(ports, Arc::clone(&sessions));
+    let login = tokio::spawn(async move { service.create_session("alice", "secret").await });
+
+    auth.started.notified().await;
+    let pending_token = auth.token.lock().unwrap().clone();
+    assert!(matches!(
+        sessions.create("alice"),
+        Err(GatewayError::TooManyRequests(_))
+    ));
+    login.abort();
+    assert!(login.await.unwrap_err().is_cancelled());
+
+    assert!(sessions.get(&pending_token).unwrap().is_none());
+    assert!(sessions.create("alice").is_ok());
 }
 
 /// get_session returns session info for an active session.
