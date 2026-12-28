@@ -330,12 +330,26 @@ async fn retry_after_header_present() {
     let response = harness.get_targets().await;
 
     assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
-    assert!(response
-        .headers()
-        .get("retry-after")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<u64>().ok())
-        .is_some_and(|value| value > 0));
+    // A fixed window supplies the remaining delay rather than the
+    // capacity fallback. The response detail must agree with the header.
+    let retry_after = response.headers()["retry-after"]
+        .to_str()
+        .unwrap()
+        .parse::<u64>()
+        .unwrap();
+    assert!((1..=60).contains(&retry_after));
+    assert_eq!(
+        response.headers()["content-type"],
+        "application/problem+json"
+    );
+    let problem = response.json::<serde_json::Value>().await.unwrap();
+    assert_eq!(problem["code"], "too_many_requests");
+    assert_eq!(problem["status"], 429);
+    assert_eq!(problem["instance"], "/gvm/public/v1/targets");
+    assert_eq!(
+        problem["detail"],
+        format!("rate limit exceeded; retry after {retry_after} seconds")
+    );
     harness.shutdown().await;
 }
 
@@ -495,6 +509,63 @@ async fn session_creation_rate_limit_is_source_aware_before_authentication() {
             .count(),
         auth_count_after_first
     );
+
+    harness.shutdown().await;
+}
+
+#[tokio::test]
+async fn session_management_uses_bearer_quota_not_login_source_quota() {
+    // All requests share one TCP peer. Exhausting its POST quota must not
+    // block GET or DELETE, and authenticated methods still share a quota
+    // when they use the same bearer token.
+    let harness = target_harness_with_security(
+        |_| {},
+        RestSecurityConfig {
+            rate_limit: RateLimitConfig {
+                window_secs: 60,
+                global_per_window: None,
+                subject_per_window: Some(1),
+            },
+            ..RestSecurityConfig::default()
+        },
+    )
+    .await;
+    let first_token = harness.create_connected_session("admin", "admin").await;
+    let session_url = harness.url("/gvm/public/v1/session");
+
+    let login = harness.create_session_with_basic("admin", "admin").await;
+    assert_eq!(login.status(), StatusCode::CREATED);
+    let logged_in = login.json::<serde_json::Value>().await.unwrap();
+    let second_token = logged_in["sessionToken"].as_str().unwrap();
+    let retry_login = harness.create_session_with_basic("admin", "admin").await;
+    assert_eq!(retry_login.status(), StatusCode::TOO_MANY_REQUESTS);
+
+    let inspect = harness
+        .client
+        .get(&session_url)
+        .bearer_auth(&first_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(inspect.status(), StatusCode::OK);
+
+    let same_subject_delete = harness
+        .client
+        .delete(&session_url)
+        .bearer_auth(&first_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(same_subject_delete.status(), StatusCode::TOO_MANY_REQUESTS);
+
+    let other_subject_delete = harness
+        .client
+        .delete(&session_url)
+        .bearer_auth(second_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(other_subject_delete.status(), StatusCode::NO_CONTENT);
 
     harness.shutdown().await;
 }

@@ -4,7 +4,7 @@
 //! Error handling for the REST adapter.
 
 use axum::{
-    http::{header, StatusCode},
+    http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
@@ -12,6 +12,9 @@ use gvm_gateway_domain::{GatewayError, GatewayErrorCode};
 use serde::Serialize;
 
 const PROBLEM_TYPE_BASE_URL: &str = "https://gvm-gateway.greenbone.net/errors";
+// Capacity limits cannot predict when space will free up. Suggest a minimum
+// backoff, not a guarantee of availability on the next attempt.
+const CAPACITY_RETRY_AFTER_SECS: u64 = 1;
 
 /// RFC 9457 problem details payload.
 #[derive(Debug, Serialize)]
@@ -36,6 +39,7 @@ pub struct ProblemDetails {
 pub struct RestError {
     status: StatusCode,
     problem: ProblemDetails,
+    retry_after_secs: Option<u64>,
 }
 
 impl RestError {
@@ -96,6 +100,12 @@ impl RestError {
             Some(detail.into()),
             Some(instance.into()),
         )
+    }
+
+    /// Overrides the default 429 backoff when the limiter knows its reset delay.
+    pub(crate) fn with_retry_after_secs(mut self, secs: u64) -> Self {
+        self.retry_after_secs = Some(secs);
+        self
     }
 
     /// Builds a 413 problem details response for a bounded upload violation.
@@ -161,6 +171,8 @@ impl RestError {
     ) -> Self {
         Self {
             status,
+            retry_after_secs: (status == StatusCode::TOO_MANY_REQUESTS)
+                .then_some(CAPACITY_RETRY_AFTER_SECS),
             problem: ProblemDetails {
                 r#type: format!("{PROBLEM_TYPE_BASE_URL}/{slug}"),
                 code: code.to_string(),
@@ -175,12 +187,18 @@ impl RestError {
 
 impl IntoResponse for RestError {
     fn into_response(self) -> Response {
-        (
+        let mut response = (
             self.status,
             [(header::CONTENT_TYPE, "application/problem+json")],
             Json(self.problem),
         )
-            .into_response()
+            .into_response();
+        if let Some(secs) = self.retry_after_secs {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(secs));
+        }
+        response
     }
 }
 
