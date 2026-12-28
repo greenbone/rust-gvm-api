@@ -2126,7 +2126,8 @@ async fn gvmd_adapter_rejects_empty_agent_group_selection_before_dispatch() {
         result,
         Err(GatewayError::InvalidInput(detail))
             if detail.contains("agentIds must contain at least one entry")
-                && detail.contains("rust-gvm issue #812")
+                && detail.contains("GVMD rejects empty membership lists")
+                && detail.contains("Omit agentIds to preserve current membership")
     ));
     assert!(server.command_history().is_empty());
 

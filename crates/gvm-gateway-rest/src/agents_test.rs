@@ -165,7 +165,8 @@ fn modify_agent_group_validates_agent_selection_update_semantics() {
         clear.validate_into(),
         Err(GatewayError::InvalidInput(detail))
             if detail.contains("agentIds must contain at least one entry")
-                && detail.contains("rust-gvm issue #812")
+                && detail.contains("GVMD rejects empty membership lists")
+                && detail.contains("Omit agentIds to preserve current membership")
     ));
 }
 
