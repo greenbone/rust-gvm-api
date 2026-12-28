@@ -42,19 +42,14 @@ impl AgentPort for GvmdAdapter {
         &self,
         session_token: &str,
     ) -> Result<gvm_gateway_domain::AgentInventoryToken, GatewayError> {
-        let client = self.session_client(session_token)?;
-        let mut client = client.lock().await?;
-        if client.command_support("get_agent_inventory_token") == CommandSupport::RequiresDiscovery
-        {
-            client
-                .discover_commands()
-                .await
-                .map_err(map_inventory_token_error)?;
-        }
-        let response = client
-            .get_agent_inventory_token(gvm_gmp::commands::agents::GetAgentInventoryTokenRequest)
-            .await
-            .map_err(map_inventory_token_error)?;
+        let response = self
+            .execute_with_session_mapped(
+                session_token,
+                "agents.inventory_token.get",
+                gvm_gmp::commands::agents::GetAgentInventoryTokenRequest,
+                map_inventory_token_error,
+            )
+            .await?;
         Ok(gvm_gateway_domain::AgentInventoryToken::from_backend(
             response.token.as_str().to_owned(),
         ))

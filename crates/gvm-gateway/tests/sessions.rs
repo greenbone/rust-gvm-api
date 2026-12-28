@@ -3,11 +3,12 @@ mod common;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{spawn_server, static_gateway_service_for_reaper};
+use common::{live_gateway_service, spawn_server, static_gateway_service_for_reaper};
 use gvm_gateway_domain::{SessionLimits, SessionManager};
-use gvm_gateway_gvmd::StaticGvmdAdapter;
+use gvm_gateway_gvmd::{GvmdAdapter, StaticGvmdAdapter};
 use gvm_gateway_rest::peer_addr::ClientPeerAddr;
 use gvm_gateway_rest::router::build_router;
+use gvm_mock_server::{Fault, FaultKind, GmpVersion, MockGmpServer, ServerMode};
 use http::StatusCode;
 use reqwest::Client;
 use tokio::net::TcpListener;
@@ -301,4 +302,168 @@ async fn delete_session_not_found() {
 
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     handle.abort();
+}
+
+/// A GMP error response leaves the active socket usable, but a peer closing
+/// the socket retires the token without replaying and releases login capacity.
+#[tokio::test]
+async fn gvmd_disconnect_requires_fresh_session_without_replay() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("gvmd.sock");
+    let server = MockGmpServer::builder()
+        .mode(ServerMode::Stateful)
+        .version(GmpVersion::V22_7)
+        .unix_socket(&socket)
+        .inject_fault(Fault::on_command("get_tasks", FaultKind::ServerError500))
+        .inject_fault(Fault::on_command("get_targets", FaultKind::Disconnect))
+        .build()
+        .await
+        .unwrap();
+
+    let sessions = Arc::new(SessionManager::with_limits(
+        300,
+        SessionLimits {
+            max_global: Some(1),
+            max_per_user: Some(1),
+        },
+    ));
+    let service = live_gateway_service(GvmdAdapter::unix_socket(&socket), Arc::clone(&sessions));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/gvm/public/v1", listener.local_addr().unwrap());
+    let app = build_router(service);
+    let handle = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<ClientPeerAddr>(),
+        )
+        .await
+        .unwrap();
+    });
+
+    let client = Client::new();
+    let login = || async {
+        let response = client
+            .post(format!("{base}/session"))
+            .basic_auth("admin", Some("admin"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        response.json::<serde_json::Value>().await.unwrap()["sessionToken"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let token = login().await;
+
+    let response = client
+        .get(format!("{base}/tasks"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+    assert!(sessions.get(&token).unwrap().is_some());
+
+    server.clear_history();
+    for _ in 0..2 {
+        let response = client
+            .get(format!("{base}/targets"))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+    assert!(sessions.get(&token).unwrap().is_none());
+    assert_eq!(
+        server
+            .command_history()
+            .iter()
+            .filter(|command| command.command_name() == "get_targets")
+            .count(),
+        1,
+        "only the first request reached gvmd",
+    );
+
+    server.shutdown().await;
+    // The test owns this explicit socket path; newer mocks no longer unlink it.
+    std::fs::remove_file(&socket).unwrap();
+    let server = MockGmpServer::builder()
+        .mode(ServerMode::Stateful)
+        .version(GmpVersion::V22_7)
+        .unix_socket(&socket)
+        .build()
+        .await
+        .unwrap();
+    let replacement = login().await;
+    assert_ne!(replacement, token);
+    let response = client
+        .get(format!("{base}/targets"))
+        .bearer_auth(&replacement)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    handle.abort();
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn dropped_exchange_releases_capacity_but_dropped_queue_wait_does_not() {
+    // Let the mock receive the request, but withhold its reply. The second
+    // request times out while queueing and must not retire the first's socket.
+    use gvm_gateway_domain::TargetQuery;
+    let server = MockGmpServer::builder()
+        .mode(ServerMode::Stateful)
+        .version(GmpVersion::V22_7)
+        .unix_socket_auto()
+        .inject_fault(Fault::on_command(
+            "get_targets",
+            FaultKind::Delay(Duration::from_secs(30)),
+        ))
+        .build()
+        .await
+        .unwrap();
+    let sessions = Arc::new(SessionManager::with_limits(
+        300,
+        SessionLimits {
+            max_global: Some(1),
+            max_per_user: Some(1),
+        },
+    ));
+    let service = live_gateway_service(
+        GvmdAdapter::unix_socket(server.socket_path().unwrap()),
+        sessions.clone(),
+    );
+    let session = service.create_session("admin", "admin").await.unwrap();
+    {
+        let first = service.list_targets(&session.token, TargetQuery::default());
+        tokio::pin!(first);
+        tokio::select! {
+            result = &mut first => panic!("the backend withheld the reply: {result:?}"),
+            result = tokio::time::timeout(Duration::from_secs(5), async {
+                while !server.command_history().iter().any(|entry| entry.command_name() == "get_targets") {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            }) => result.expect("first request reached the peer"),
+        }
+        assert!(tokio::time::timeout(
+            Duration::from_millis(20),
+            service.list_targets(&session.token, TargetQuery::default())
+        )
+        .await
+        .is_err());
+        assert!(
+            sessions.get(&session.token).unwrap().is_some(),
+            "queue wait left transport intact"
+        );
+    }
+    assert!(
+        sessions.get(&session.token).unwrap().is_none(),
+        "dropping the exchange synchronously releases capacity"
+    );
+    service.create_session("admin", "admin").await.unwrap();
+    server.shutdown().await;
 }

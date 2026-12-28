@@ -22,7 +22,39 @@ use crate::{
 // Session lifecycle use cases
 // ============================================================================
 
+pub(crate) struct SessionTransportCheck<'a> {
+    service: &'a GatewayService,
+    token: &'a str,
+}
+
+impl Drop for SessionTransportCheck<'_> {
+    fn drop(&mut self) {
+        if self
+            .service
+            .auth
+            .session_transport_retired(&SessionTokenDigest::from_token(self.token))
+        {
+            self.service.invalidate_backend_session(
+                self.token,
+                &GatewayError::SessionInvalidated(
+                    "gvmd connection closed; authenticate again".into(),
+                ),
+            );
+        }
+    }
+}
+
 impl GatewayService {
+    pub(crate) fn check_transport_on_drop<'a>(
+        &'a self,
+        token: &'a str,
+    ) -> SessionTransportCheck<'a> {
+        SessionTransportCheck {
+            service: self,
+            token,
+        }
+    }
+
     /// Borrow the shared session manager.
     pub fn session_manager(&self) -> Arc<SessionManager> {
         Arc::clone(&self.sessions)
@@ -139,7 +171,7 @@ impl GatewayService {
         );
 
         async move {
-            let Some(teardown) = self.start_session_teardown(token)? else {
+            let Some(teardown) = self.start_session_teardown(token, "session.delete", true)? else {
                 let err = GatewayError::NotFound("session not found".to_string());
                 emit_audit_event(
                     "session.delete",
@@ -161,9 +193,27 @@ impl GatewayService {
         .await
     }
 
+    pub(crate) fn invalidate_backend_session(&self, token: &str, error: &GatewayError) {
+        if !matches!(error, GatewayError::SessionInvalidated(_)) {
+            return;
+        }
+        let _span = info_span!(
+            "session.invalidate",
+            session_id = %safe_session_id(token),
+        )
+        .entered();
+        // Never await here: a job worker can report the transport loss and
+        // must be free to finish while teardown is waiting for its completion.
+        if let Err(error) = self.start_session_teardown(token, "session.invalidated", false) {
+            tracing::warn!(?error, "could not invalidate backend session");
+        }
+    }
+
     fn start_session_teardown(
         &self,
         token: &str,
+        event: &'static str,
+        cancel_jobs: bool,
     ) -> Result<Option<JoinHandle<Result<(), GatewayError>>>, GatewayError> {
         let Some(removed) = self.sessions.remove(token)? else {
             return Ok(None);
@@ -175,15 +225,21 @@ impl GatewayService {
         // Removal and installing ownership happen in the same poll.
         Ok(Some(tokio::spawn(
             async move {
-                let job_cleanup = service.cancel_jobs_for_session(&digest).await;
+                // Transport loss is not user cancellation. Bounded workers
+                // finish with their own error (or an explicit cancellation).
+                let job_cleanup = if cancel_jobs {
+                    service.cancel_jobs_for_session(&digest).await
+                } else {
+                    Ok(0)
+                };
                 match &job_cleanup {
                     Ok(0) => {}
                     Ok(count) => {
-                        tracing::info!(count, "session.delete: cancelled session-bound jobs");
+                        tracing::info!(count, event, "cancelled session-bound jobs");
                     }
                     Err(err) => {
                         emit_audit_event(
-                            "session.delete",
+                            event,
                             "job_cancel_failed",
                             &removed.user,
                             Some(&removed.token),
@@ -198,7 +254,7 @@ impl GatewayService {
                 // leave an unreachable connection behind.
                 if let Err(err) = service.auth.disconnect_session(&digest).await {
                     emit_audit_event(
-                        "session.delete",
+                        event,
                         "backend_disconnect_failed",
                         &removed.user,
                         Some(&removed.token),
@@ -210,7 +266,7 @@ impl GatewayService {
 
                 job_cleanup?;
                 emit_audit_event(
-                    "session.delete",
+                    event,
                     "success",
                     &removed.user,
                     Some(&removed.token),

@@ -53,6 +53,21 @@ struct ReportExportTiming {
     reconciliation_timeout: Duration,
 }
 
+struct ReportExportFailure {
+    primary: GatewayError,
+    // Set only when reconciliation detects a terminal backend disconnect.
+    reconciliation_disconnect: Option<GatewayError>,
+}
+
+impl From<GatewayError> for ReportExportFailure {
+    fn from(primary: GatewayError) -> Self {
+        Self {
+            primary,
+            reconciliation_disconnect: None,
+        }
+    }
+}
+
 struct JobRecord {
     owner_user: String,
     session_token_digest: SessionTokenDigest,
@@ -255,6 +270,7 @@ impl GatewayService {
         request: CreateReportExportRequest,
         state_changed: Arc<Notify>,
     ) {
+        let _transport = self.check_transport_on_drop(&session_token);
         if self.mark_job_running(&job_id).is_err() {
             if self.job_cancellation_requested(&job_id).unwrap_or(false) {
                 let _ = self.mark_job_cancelled(&job_id);
@@ -287,8 +303,8 @@ impl GatewayService {
                     )
                     .await
                 }
-                CreateReportExportRequest::Json(request) => {
-                    self.export_report_json(
+                CreateReportExportRequest::Json(request) => self
+                    .export_report_json(
                         &session_token,
                         &report_id,
                         request.filter,
@@ -296,7 +312,7 @@ impl GatewayService {
                         timing.deadline,
                     )
                     .await
-                }
+                    .map_err(ReportExportFailure::from),
             }
         }
         .await;
@@ -305,12 +321,16 @@ impl GatewayService {
             Ok(artifact) => {
                 let _ = self.mark_job_succeeded(&job_id, artifact);
             }
-            Err(error) => {
-                if !self.job_cancellation_requested(&job_id).unwrap_or(true) {
-                    let _ = self.mark_job_failed(&job_id, error);
-                } else {
-                    let _ = self.mark_job_cancelled(&job_id);
-                }
+            Err(failure) => {
+                // Publish the worker outcome before retiring its session.
+                let _ = self.mark_job_failed(&job_id, &failure.primary);
+                self.invalidate_backend_session(
+                    &session_token,
+                    failure
+                        .reconciliation_disconnect
+                        .as_ref()
+                        .unwrap_or(&failure.primary),
+                );
             }
         }
     }
@@ -323,7 +343,7 @@ impl GatewayService {
         request: &ReportExportRequest,
         state_changed: &Notify,
         timing: ReportExportTiming,
-    ) -> Result<JobArtifact, GatewayError> {
+    ) -> Result<JobArtifact, ReportExportFailure> {
         let ReportExportTiming {
             deadline,
             poll_interval,
@@ -407,16 +427,23 @@ impl GatewayService {
         }
         .await;
 
-        if let Err(primary) = &result {
-            self.reconcile_backend_export_best_effort(
-                session_token,
-                &export_id,
-                reconciliation_timeout,
-                primary,
-            )
-            .await;
+        match result {
+            Ok(artifact) => Ok(artifact),
+            Err(primary) => {
+                let reconciliation_disconnect = self
+                    .reconcile_backend_export_best_effort(
+                        session_token,
+                        &export_id,
+                        reconciliation_timeout,
+                        &primary,
+                    )
+                    .await;
+                Err(ReportExportFailure {
+                    primary,
+                    reconciliation_disconnect,
+                })
+            }
         }
-        result
     }
 
     async fn reconcile_backend_export_best_effort(
@@ -425,7 +452,7 @@ impl GatewayService {
         export_id: &str,
         timeout: Duration,
         primary: &GatewayError,
-    ) {
+    ) -> Option<GatewayError> {
         let poll_interval = self
             .report_export_policy()
             .map(|(poll_interval, _)| poll_interval)
@@ -438,21 +465,22 @@ impl GatewayService {
         .await
         {
             Ok(state) => state,
-            Err(GatewayError::NotFound(_)) => return,
+            Err(GatewayError::NotFound(_)) => return None,
             Err(reconciliation_error) => {
                 tracing::warn!(
                     primary_error_code = primary.code().as_str(),
                     reconciliation_error_code = reconciliation_error.code().as_str(),
                     "report export backend reconciliation polling failed"
                 );
-                return;
+                return matches!(reconciliation_error, GatewayError::SessionInvalidated(_))
+                    .then_some(reconciliation_error);
             }
         };
 
         match state {
             BackendReportExportState::Ready
             | BackendReportExportState::Failed
-            | BackendReportExportState::Cancelled => return,
+            | BackendReportExportState::Cancelled => return None,
             BackendReportExportState::Pending | BackendReportExportState::Running => {
                 if let Err(reconciliation_error) = await_report_export_operation(
                     deadline,
@@ -465,6 +493,9 @@ impl GatewayService {
                         reconciliation_error_code = reconciliation_error.code().as_str(),
                         "active report export backend cancellation failed"
                     );
+                    if matches!(reconciliation_error, GatewayError::SessionInvalidated(_)) {
+                        return Some(reconciliation_error);
+                    }
                 }
             }
             BackendReportExportState::CancelRequested => {}
@@ -478,20 +509,21 @@ impl GatewayService {
             .await
             {
                 Ok(state) => state,
-                Err(GatewayError::NotFound(_)) => return,
+                Err(GatewayError::NotFound(_)) => return None,
                 Err(reconciliation_error) => {
                     tracing::warn!(
                         primary_error_code = primary.code().as_str(),
                         reconciliation_error_code = reconciliation_error.code().as_str(),
                         "report export backend reconciliation polling failed"
                     );
-                    return;
+                    return matches!(reconciliation_error, GatewayError::SessionInvalidated(_))
+                        .then_some(reconciliation_error);
                 }
             };
             match state {
                 BackendReportExportState::Ready
                 | BackendReportExportState::Failed
-                | BackendReportExportState::Cancelled => return,
+                | BackendReportExportState::Cancelled => return None,
                 BackendReportExportState::Pending
                 | BackendReportExportState::Running
                 | BackendReportExportState::CancelRequested => {
@@ -714,7 +746,7 @@ impl GatewayService {
         Ok(())
     }
 
-    fn mark_job_failed(&self, job_id: &str, error: GatewayError) -> Result<(), GatewayError> {
+    fn mark_job_failed(&self, job_id: &str, error: &GatewayError) -> Result<(), GatewayError> {
         let mut state = self
             .jobs
             .state
@@ -743,7 +775,7 @@ impl GatewayService {
             percent: Some(100),
             message: Some("failed".to_string()),
         });
-        record.job.error = Some(report_export_job_problem(&error));
+        record.job.error = Some(report_export_job_problem(error));
         record.purge_after_epoch_secs = Some(now + retention_secs);
         let state_changed = Arc::clone(&record.state_changed);
         drop(state);

@@ -170,6 +170,7 @@ impl GatewayService {
             let (session, _hold) = self.hold_session_with_audit(session_token)?;
             let username = session.user.clone();
 
+            let _transport = self.check_transport_on_drop(session_token);
             match operation(session).await {
                 Ok(result) => {
                     emit_audit_event(
@@ -184,6 +185,7 @@ impl GatewayService {
                     Ok(result)
                 }
                 Err(err) => {
+                    self.invalidate_backend_session(session_token, &err);
                     emit_audit_event(
                         "command.execution",
                         "failure",

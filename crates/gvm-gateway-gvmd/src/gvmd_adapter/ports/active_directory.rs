@@ -16,15 +16,9 @@ pub(super) async fn search(
 ) -> Result<domain::ActiveDirectorySearchResult, GatewayError> {
     input.validate()?;
     let request = request_from_input(input)?;
-    let client = adapter.session_client(token)?;
-    let mut client = client.lock().await?;
-    if client.command_support("get_active_directory_objects") == CommandSupport::RequiresDiscovery {
-        client.discover_commands().await.map_err(map_search_error)?;
-    }
-    let result = client
-        .get_active_directory_objects(request)
-        .await
-        .map_err(map_search_error)?;
+    let result = adapter
+        .execute_with_session_mapped(token, "active_directory.search", request, map_search_error)
+        .await?;
     Ok(result_from_gmp(result))
 }
 fn request_from_input(

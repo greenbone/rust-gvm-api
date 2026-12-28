@@ -68,6 +68,12 @@ pub trait AuthPort: Send + Sync + 'static {
         password: &str,
     ) -> Result<String, GatewayError>;
 
+    /// Whether an acquired backend exchange retired the session transport.
+    /// Must not wait for a queued command or acquire its async client lock.
+    fn session_transport_retired(&self, _session: &crate::SessionTokenDigest) -> bool {
+        false
+    }
+
     /// Disconnect and clean up the backend connection for a session.
     async fn disconnect_session(
         &self,

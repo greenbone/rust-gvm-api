@@ -3864,10 +3864,17 @@ async fn gvmd_adapter_reconnects_before_caching_unknown_credential_store_capabil
     let error = adapter
         .list_credential_stores(&token)
         .await
-        .expect_err("unknown credential-store failures should stay backend unavailable");
+        .expect_err("a second disconnect, after publication, retires the session");
     assert!(
-        matches!(error, GatewayError::BackendUnavailable(_)),
+        matches!(error, GatewayError::SessionInvalidated(_)),
         "unexpected credential-store error: {error:?}"
+    );
+    let error = adapter
+        .list_credential_stores(&token)
+        .await
+        .expect_err("the retired client no longer exists in the adapter store");
+    assert!(
+        matches!(error, GatewayError::SessionInvalidated(ref detail) if detail == "missing gvmd session")
     );
 
     let history = server.command_history();

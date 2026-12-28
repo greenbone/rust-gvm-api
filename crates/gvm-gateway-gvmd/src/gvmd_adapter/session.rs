@@ -4,11 +4,14 @@
 use std::{
     ops::{Deref, DerefMut},
     path::Path,
-    sync::Arc,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
 };
 
 use gvm_client::GmpClient;
-use gvm_connection::UnixSocketConnection;
+use gvm_connection::{GvmConnection, UnixSocketConnection};
 use gvm_gateway_domain::GatewayError;
 use gvm_gmp::commands::authentication::AuthenticateRequest;
 use tokio::sync::{Mutex as AsyncMutex, OwnedSemaphorePermit, Semaphore};
@@ -27,6 +30,7 @@ pub(super) enum CredentialStoreCapability {
 pub(super) struct SessionClient {
     client: AsyncMutex<GmpClient<UnixSocketConnection>>,
     command_slots: Arc<Semaphore>,
+    retired: AtomicBool,
     credential_store_capability: CredentialStoreCapability,
 }
 
@@ -39,6 +43,7 @@ impl SessionClient {
             client: AsyncMutex::new(client),
             command_slots: Arc::new(Semaphore::new(MAX_SESSION_COMMANDS_IN_FLIGHT_OR_WAITING)),
             credential_store_capability,
+            retired: AtomicBool::new(false),
         }
     }
 
@@ -49,7 +54,15 @@ impl SessionClient {
                 GatewayError::TooManyRequests("session command queue saturated".to_string())
             })?;
         let guard = self.client.lock().await;
-        Ok(SessionClientGuard { _slot: slot, guard })
+        Ok(SessionClientGuard {
+            _slot: slot,
+            guard,
+            retired: &self.retired,
+        })
+    }
+
+    pub(super) fn transport_retired(&self) -> bool {
+        self.retired.load(Ordering::Acquire)
     }
 
     pub(super) fn credential_store_capability(&self) -> CredentialStoreCapability {
@@ -59,7 +72,18 @@ impl SessionClient {
 
 pub(super) struct SessionClientGuard<'a> {
     _slot: OwnedSemaphorePermit,
+    retired: &'a AtomicBool,
     guard: tokio::sync::MutexGuard<'a, GmpClient<UnixSocketConnection>>,
+}
+
+impl Drop for SessionClientGuard<'_> {
+    fn drop(&mut self) {
+        // The inner cancellation guard has already run, but the client is
+        // still locked. A future dropped while queueing never gets here.
+        if !self.guard.connection().is_connected() {
+            self.retired.store(true, Ordering::Release);
+        }
+    }
 }
 
 impl Deref for SessionClientGuard<'_> {
