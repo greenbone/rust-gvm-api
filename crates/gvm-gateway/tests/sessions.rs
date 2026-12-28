@@ -387,6 +387,8 @@ async fn gvmd_disconnect_requires_fresh_session_without_replay() {
     );
 
     server.shutdown().await;
+    // The test owns this explicit socket path; newer mocks no longer unlink it.
+    std::fs::remove_file(&socket).unwrap();
     let server = MockGmpServer::builder()
         .mode(ServerMode::Stateful)
         .version(GmpVersion::V22_7)
