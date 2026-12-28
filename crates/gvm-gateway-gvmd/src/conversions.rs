@@ -683,9 +683,39 @@ pub(crate) fn report_format_from_gmp(
     }
 }
 
+fn host_identifier_from_gmp(
+    identifier: gvm_gmp::responses::host::HostIdentifier,
+) -> AssetIdentifier {
+    let source = identifier
+        .source
+        .map(|source| gvm_gateway_domain::AssetIdentifierSource {
+            id: source.id.map(|id| id.to_string()),
+            source_type: source.source_type,
+            name: source.name,
+            data: source.data,
+            deleted: source.deleted,
+        });
+    AssetIdentifier {
+        name: Some(identifier.name),
+        value: Some(identifier.value),
+        source: source.as_ref().map(|value| {
+            value
+                .name
+                .clone()
+                .unwrap_or_else(|| value.source_type.clone())
+        }),
+        source_details: source,
+    }
+}
+
 pub(crate) fn host_from_gmp(host: gvm_gmp::responses::Host) -> Host {
     Host {
         meta: supporting_meta_from_gmp(host.meta),
+        identifiers: host
+            .identifiers
+            .into_iter()
+            .map(host_identifier_from_gmp)
+            .collect(),
         ip: host.ip,
         hostname: host.hostname,
         severity: host.severity,
@@ -707,7 +737,11 @@ pub(crate) fn generic_asset_from_gmp(
                 meta: supporting_meta_from_gmp(host.meta),
                 asset_type: "host".to_string(),
                 value,
-                identifiers: vec![],
+                identifiers: host
+                    .identifiers
+                    .into_iter()
+                    .map(host_identifier_from_gmp)
+                    .collect(),
                 severity: host.severity,
                 ip: host.ip,
                 hostname: host.hostname,
@@ -765,6 +799,7 @@ pub(crate) fn generic_asset_from_gmp(
                     name: identifier.name,
                     value: identifier.value,
                     source: identifier.source,
+                    source_details: None,
                 })
                 .collect(),
             severity: asset.severity,

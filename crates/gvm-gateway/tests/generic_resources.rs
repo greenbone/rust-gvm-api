@@ -198,3 +198,72 @@ async fn generic_config_rest_contract_preserves_open_usage_clone_and_ultimate() 
 
     harness.shutdown().await;
 }
+
+#[tokio::test]
+async fn both_host_projections_keep_distinct_identifiers_and_provenance() {
+    use gvm_mock_server::{GmpVersion, MockGmpServer, ServerMode};
+    // Exercise upstream typed parsing, gateway projection and REST serialization together.
+    let fixture = format!(
+        r#"<get_assets_response status="200" status_text="OK">
+      <asset id="{HOST_ID}"><name>192.0.2.42</name><type>host</type><host/><identifiers>
+        <identifier><name>hostname</name><value>node</value></identifier>
+        <identifier><name>fqdn</name><value>node.example.test</value><source><type>Report</type><name>Inventory</name><data>scan</data></source></identifier>
+        <identifier><name>agentID</name><value>agent-42</value><source><type>Agent</type></source></identifier>
+        <identifier><name>future-key</name><value>opaque</value></identifier>
+      </identifiers></asset>
+      <asset_count><filtered>1</filtered><total>1</total></asset_count>
+    </get_assets_response>"#
+    );
+    for (response, expected) in [
+        (
+            fixture.clone(),
+            json!([
+                {"name":"hostname", "value":"node"},
+                {"name":"fqdn", "value":"node.example.test", "source":"Inventory",
+                 "sourceDetails":{"type":"Report","name":"Inventory","data":"scan"}},
+                {"name":"agentID", "value":"agent-42", "source":"Agent","sourceDetails":{"type":"Agent"}},
+                {"name":"future-key", "value":"opaque"},
+            ]),
+        ),
+        (
+            format!(
+                r#"<get_assets_response status="200" status_text="OK"><asset id="{HOST_ID}"><name>192.0.2.42</name><type>host</type><host/></asset><asset_count><filtered>1</filtered><total>1</total></asset_count></get_assets_response>"#
+            ),
+            json!([]),
+        ),
+    ] {
+        let server = MockGmpServer::builder()
+            .mode(ServerMode::Fixture)
+            .version(GmpVersion::V22_7)
+            .override_response("get_assets", &response)
+            .unix_socket_auto()
+            .build()
+            .await
+            .unwrap();
+        let harness = common::specialized_target_harness_from_server(server).await;
+        for path in [
+            "/hosts".to_string(),
+            format!("/hosts/{HOST_ID}"),
+            "/assets?type=host".to_string(),
+            format!("/assets/{HOST_ID}?type=host"),
+        ] {
+            let response = harness
+                .client
+                .get(harness.url(&format!("/gvm/public/v1{path}")))
+                .bearer_auth(&harness.token)
+                .send()
+                .await
+                .unwrap();
+            let status = response.status();
+            let payload: Value = response.json().await.unwrap();
+            assert_eq!(status, StatusCode::OK, "{path}: {payload}");
+            let host = payload.get("data").map_or(&payload, |data| &data[0]);
+            if expected.as_array().is_some_and(Vec::is_empty) && path.starts_with("/assets") {
+                assert!(host.get("identifiers").is_none(), "{path}");
+            } else {
+                assert_eq!(host["identifiers"], expected, "{path}");
+            }
+        }
+        harness.shutdown().await;
+    }
+}

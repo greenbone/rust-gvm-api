@@ -158,13 +158,50 @@ fn reject_asset_ultimate_query(query: Option<&str>) -> Result<(), GatewayError> 
 
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 #[schemars(rename = "AssetIdentifier")]
-struct AssetIdentifierResponse {
+pub(crate) struct AssetIdentifierResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     value: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "sourceDetails")]
+    source_details: Option<AssetIdentifierSourceResponse>,
+}
+
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[schemars(rename = "AssetIdentifierSource")]
+struct AssetIdentifierSourceResponse {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    #[serde(rename = "type")]
+    source_type: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    deleted: Option<bool>,
+}
+
+impl From<gvm_gateway_domain::AssetIdentifier> for AssetIdentifierResponse {
+    fn from(identifier: gvm_gateway_domain::AssetIdentifier) -> Self {
+        Self {
+            name: identifier.name,
+            value: identifier.value,
+            source: identifier.source,
+            source_details: identifier.source_details.map(|details| {
+                AssetIdentifierSourceResponse {
+                    id: details.id,
+                    source_type: details.source_type,
+                    name: details.name,
+                    data: details.data,
+                    deleted: details.deleted,
+                }
+            }),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, JsonSchema)]
@@ -221,15 +258,7 @@ impl From<gvm_gateway_domain::GenericAsset> for GenericAssetResponse {
             meta: asset.meta.into(),
             asset_type: AssetType::parse(&asset.asset_type),
             value: asset.value,
-            identifiers: asset
-                .identifiers
-                .into_iter()
-                .map(|identifier| AssetIdentifierResponse {
-                    name: identifier.name,
-                    value: identifier.value,
-                    source: identifier.source,
-                })
-                .collect(),
+            identifiers: asset.identifiers.into_iter().map(Into::into).collect(),
             severity: asset.severity,
             ip: asset.ip,
             hostname: asset.hostname,

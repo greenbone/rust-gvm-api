@@ -35,6 +35,8 @@ use crate::{
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 #[schemars(rename = "Host")]
 pub(crate) struct HostResponse {
+    /// Identifier records reported by the backend, including unknown names.
+    identifiers: Vec<crate::generic_resources::AssetIdentifierResponse>,
     #[serde(flatten)]
     meta: SupportingResourceMetaResponse,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -51,6 +53,7 @@ impl From<gvm_gateway_domain::Host> for HostResponse {
     fn from(host: gvm_gateway_domain::Host) -> Self {
         Self {
             meta: SupportingResourceMetaResponse::from(host.meta),
+            identifiers: host.identifiers.into_iter().map(Into::into).collect(),
             ip: host.ip,
             hostname: host.hostname,
             severity: host.severity,

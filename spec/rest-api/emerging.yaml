@@ -638,6 +638,16 @@ components:
         name: { type: string }
         value: { type: string }
         source: { type: string }
+        sourceDetails: { $ref: "#/components/schemas/AssetIdentifierSource" }
+    AssetIdentifierSource:
+      type: object
+      required: [type]
+      properties:
+        id: { type: string }
+        type: { type: string }
+        name: { type: string }
+        data: { type: string }
+        deleted: { type: boolean }
     AssetHost:
       type: object
       required: [id, name]
