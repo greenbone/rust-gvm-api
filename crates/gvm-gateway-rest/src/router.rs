@@ -13,7 +13,7 @@ use aide::{
     openapi::OpenApi,
 };
 use axum::{
-    extract::{Extension, OriginalUri, Request},
+    extract::{DefaultBodyLimit, Extension, OriginalUri, Request},
     http::{HeaderMap, HeaderName, HeaderValue, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -202,6 +202,8 @@ use crate::{
     },
 };
 
+const MAX_BUFFERED_REQUEST_BYTES: usize = 2 * 1024 * 1024;
+
 pub use crate::rate_limit::RateLimitConfig;
 pub use crate::security::RestSecurityConfig;
 
@@ -241,6 +243,8 @@ pub fn build_router_with_runtime_and_security(
 
     router
         .method_not_allowed_fallback(method_not_allowed)
+        .layer(DefaultBodyLimit::max(MAX_BUFFERED_REQUEST_BYTES))
+        .layer(middleware::from_fn(normalize_body_limit_rejection))
         .layer(middleware::from_fn_with_state(
             request_scoped_auth_state,
             request_scoped_basic_auth_middleware,
@@ -257,6 +261,27 @@ pub fn build_router_with_runtime_and_security(
         .with_state(state)
         .layer(Extension(shutdown))
         .layer(Extension(openapi_json))
+}
+
+// Axum's buffered extractors reject oversized bodies before the handler, unlike
+// explicitly streamed routes such as XML report import. Preserve their existing
+// problem responses rather than replacing them with the standard buffer-limit error.
+async fn normalize_body_limit_rejection(request: Request, next: Next) -> Response {
+    let path = request.uri().path().to_owned();
+    let response = next.run(request).await;
+    if response.status() == StatusCode::PAYLOAD_TOO_LARGE
+        && response
+            .headers()
+            .get(axum::http::header::CONTENT_TYPE)
+            .is_some_and(|value| value == "text/plain; charset=utf-8")
+    {
+        return crate::error::RestError::payload_too_large(
+            format!("Request body exceeds the {MAX_BUFFERED_REQUEST_BYTES}-byte limit."),
+            path,
+        )
+        .into_response();
+    }
+    response
 }
 
 /// Builds the generated OpenAPI document for the currently implemented routes.

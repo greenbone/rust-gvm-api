@@ -646,3 +646,49 @@ async fn service_prefix_exposes_probes_and_does_not_alias_legacy_routes() {
         assert_eq!(response.status(), expected, "{path}");
     }
 }
+
+#[tokio::test]
+async fn json_writes_keep_the_buffer_limit_and_return_problem_details() {
+    // At the limit the body reaches normal JSON validation; one extra byte is a 413.
+    let service = static_gateway_service();
+    let session = service.create_session("admin", "admin").await.unwrap();
+    let app = build_router(service);
+    let path = "/gvm/public/v1/targets";
+    for (size, status) in [
+        (MAX_BUFFERED_REQUEST_BYTES, StatusCode::BAD_REQUEST),
+        (
+            MAX_BUFFERED_REQUEST_BYTES + 1,
+            StatusCode::PAYLOAD_TOO_LARGE,
+        ),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri(path)
+                    .header(CONTENT_TYPE, "application/json")
+                    .header("authorization", format!("Bearer {}", session.token))
+                    .body(Body::from(vec![b' '; size]))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status);
+        assert_eq!(response.headers()[CONTENT_TYPE], "application/problem+json");
+        if status == StatusCode::PAYLOAD_TOO_LARGE {
+            let body = axum::body::to_bytes(response.into_body(), 4096)
+                .await
+                .unwrap();
+            let problem: Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(problem["code"], "payload_too_large");
+            assert_eq!(problem["instance"], path);
+        }
+    }
+    let api = build_openapi();
+    assert!(
+        api["paths"]["/targets"]["post"]["responses"]["413"]["content"]
+            .get("application/problem+json")
+            .is_some()
+    );
+}

@@ -80,6 +80,8 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/ModifyAgent" }
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200": { description: Updated agent, content: { application/json: { schema: { $ref: "#/components/schemas/Agent" } } } }
         "400": { $ref: "./common.yaml#/components/responses/BadRequest" }
         "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
@@ -166,6 +168,8 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/ModifyAgentControlScanConfig" }
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "204": { description: Agent-control scan config defaults updated }
         "400": { $ref: "./common.yaml#/components/responses/BadRequest" }
         "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
@@ -229,7 +233,9 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/CreateAgentGroup" }
-      responses: &agentGroupCreatedResponses
+      responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201":
           description: Agent group created
           headers:
@@ -268,6 +274,8 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/ModifyAgentGroup" }
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200": { description: Updated agent group, content: { application/json: { schema: { $ref: "#/components/schemas/AgentGroup" } } } }
         "400": { $ref: "./common.yaml#/components/responses/BadRequest" }
         "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
@@ -367,6 +375,8 @@ paths:
           schema: { $ref: "#/components/schemas/AssetType" }
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ModifyGenericAsset" } } } }
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200": { description: Generic asset updated, content: { application/json: { schema: { $ref: "#/components/schemas/GenericAsset" } } } }
         "400": { $ref: "./common.yaml#/components/responses/BadRequest" }
         "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
@@ -472,6 +482,8 @@ paths:
       summary: Create an OCI image target
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CreateOciImageTarget" } } } }
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201": &specializedTargetCreated { description: Target created, headers: { Location: { $ref: "./common.yaml#/components/headers/Location" } }, content: { application/json: { schema: { $ref: "./common.yaml#/components/schemas/ResourceCreated" } } } }
         "400": { $ref: "./common.yaml#/components/responses/BadRequest" }
         "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
@@ -496,6 +508,8 @@ paths:
       summary: Modify an OCI image target
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ModifyOciImageTarget" } } } }
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200": { description: Updated OCI image target, content: { application/json: { schema: { $ref: "#/components/schemas/OciImageTarget" } } } }
         "400": { $ref: "./common.yaml#/components/responses/BadRequest" }
         "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
@@ -547,6 +561,8 @@ paths:
       summary: Create a web application target
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CreateWebApplicationTarget" } } } }
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201": *specializedTargetCreated
         "400": { $ref: "./common.yaml#/components/responses/BadRequest" }
         "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
@@ -571,6 +587,8 @@ paths:
       summary: Modify a web application target
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ModifyWebApplicationTarget" } } } }
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200": { description: Updated web application target, content: { application/json: { schema: { $ref: "#/components/schemas/WebApplicationTarget" } } } }
         "400": { $ref: "./common.yaml#/components/responses/BadRequest" }
         "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }

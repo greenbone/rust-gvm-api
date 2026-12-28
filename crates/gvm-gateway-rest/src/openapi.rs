@@ -170,6 +170,7 @@ pub(crate) fn finalize_document(mut document: Value) -> Value {
     );
 
     document_backend_unavailable_responses(&mut normalized_paths);
+    document_json_body_limit(&mut normalized_paths);
 
     document["paths"] = Value::Object(normalized_paths);
 
@@ -453,6 +454,31 @@ fn operation_can_proxy_to_backend(path: &str, method_name: &str) -> bool {
             )
         }
         Some(RestRouteAuthPolicy::SessionCurrent) | None => false,
+    }
+}
+
+fn document_json_body_limit(paths: &mut Map<String, Value>) {
+    for methods in paths.values_mut().filter_map(Value::as_object_mut) {
+        for operation in methods.values_mut() {
+            if operation
+                .pointer("/requestBody/content/application~1json")
+                .is_none()
+            {
+                continue;
+            }
+            if let Some(responses) = operation["responses"].as_object_mut() {
+                responses.entry("413").or_insert_with(|| {
+                    json!({
+                        "description": "JSON request body exceeds 2 MiB",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {"$ref": "#/components/schemas/ProblemDetail"}
+                            }
+                        }
+                    })
+                });
+            }
+        }
     }
 }
 

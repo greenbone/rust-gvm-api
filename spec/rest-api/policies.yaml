@@ -39,6 +39,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreatePolicy"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201":
           description: Policy created
           headers:
@@ -88,6 +90,8 @@ paths:
             schema:
               $ref: "./scan-configs.yaml#/components/schemas/ModifyScanConfig"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: Policy updated
           content:

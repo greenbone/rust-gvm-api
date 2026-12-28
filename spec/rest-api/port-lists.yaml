@@ -38,6 +38,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreatePortList"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201":
           description: Port list created
           headers:
@@ -87,6 +89,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ModifyPortList"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: Port list updated
           content:

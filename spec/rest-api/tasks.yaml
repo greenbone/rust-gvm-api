@@ -36,6 +36,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateTask"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201":
           description: Task created
           headers:
@@ -83,6 +85,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ModifyTask"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: Task updated
           content:
