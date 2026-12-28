@@ -38,6 +38,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateSchedule"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201":
           description: Schedule created
           headers:
@@ -87,6 +89,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ModifySchedule"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: Schedule updated
           content:

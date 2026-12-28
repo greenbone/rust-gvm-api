@@ -40,6 +40,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateHost"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201":
           description: Host created
           headers:
@@ -94,6 +96,8 @@ paths:
             schema:
               $ref: "#/components/schemas/UpdateHost"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: Host updated
           content:
@@ -190,6 +194,8 @@ paths:
             schema:
               $ref: "#/components/schemas/UpdateOperatingSystem"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: Operating-system updated
           content:
@@ -363,6 +369,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateFilter"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201":
           description: Filter created
           headers:
@@ -414,6 +422,8 @@ paths:
             schema:
               $ref: "#/components/schemas/UpdateFilter"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: Filter updated
           content:
@@ -510,6 +520,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateTag"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201":
           description: Tag created
           headers:
@@ -561,6 +573,8 @@ paths:
             schema:
               $ref: "#/components/schemas/UpdateTag"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: Tag updated
           content:
@@ -657,6 +671,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateNote"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201":
           description: Note created
           headers:
@@ -708,6 +724,8 @@ paths:
             schema:
               $ref: "#/components/schemas/UpdateNote"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: Note updated
           content:
@@ -777,6 +795,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateOverride"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201":
           description: Override created
           headers:
@@ -828,6 +848,8 @@ paths:
             schema:
               $ref: "#/components/schemas/UpdateOverride"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: Override updated
           content:

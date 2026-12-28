@@ -39,6 +39,8 @@ paths:
             schema:
               $ref: "./tasks.yaml#/components/schemas/CreateAudit"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201":
           description: Audit created
           headers:
@@ -88,6 +90,8 @@ paths:
             schema:
               $ref: "./tasks.yaml#/components/schemas/ModifyTask"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: Audit updated
           content:

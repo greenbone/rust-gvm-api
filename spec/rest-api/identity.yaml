@@ -44,6 +44,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateUser"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201":
           description: User created
           headers:
@@ -102,6 +104,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ModifyUser"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: User updated
           content:
@@ -175,6 +179,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateGroup"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201":
           description: Group created
           headers:
@@ -229,6 +235,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ModifyGroup"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: Group updated
           content:
@@ -304,6 +312,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateRole"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201":
           description: Role created
           headers:
@@ -358,6 +368,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ModifyRole"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: Role updated
           content:
@@ -433,6 +445,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreatePermission"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201":
           description: Permission created
           headers:
@@ -487,6 +501,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ModifyPermission"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: Permission updated
           content:
@@ -582,6 +598,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ModifyUserSetting"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: User setting updated
           content:

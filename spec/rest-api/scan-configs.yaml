@@ -36,6 +36,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateScanConfig"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "201":
           description: Scan config created
           headers:
@@ -83,6 +85,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ModifyScanConfig"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "200":
           description: Scan config updated
           content:
@@ -238,6 +242,8 @@ paths:
             schema:
               $ref: "#/components/schemas/SetScanConfigPreference"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "204": { description: Preference updated }
         "400":
           $ref: "./common.yaml#/components/responses/BadRequest"
@@ -266,6 +272,8 @@ paths:
             schema:
               $ref: "#/components/schemas/SetScanConfigNvtSelection"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "204": { description: NVT selection replaced }
         "400":
           $ref: "./common.yaml#/components/responses/BadRequest"
@@ -290,6 +298,8 @@ paths:
             schema:
               $ref: "#/components/schemas/SetScanConfigFamilySelection"
       responses:
+        '413':
+          $ref: "./common.yaml#/components/responses/JsonBodyTooLarge"
         "204": { description: Family selection replaced }
         "400":
           $ref: "./common.yaml#/components/responses/BadRequest"
