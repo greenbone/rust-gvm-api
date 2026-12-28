@@ -230,9 +230,13 @@ async fn ad_verification_generated_and_curated_errors_cover_runtime_categories()
     ] {
         let actual = &generated["paths"][path]["post"]["responses"];
         let expected = &curated["paths"][path]["post"]["responses"];
-        let statuses = [
+        let mut statuses = vec![
             "204", "400", "401", "403", "404", "409", "500", "501", "502", "504",
         ];
+        // Only inline verification accepts a buffered JSON request body.
+        if path == "/active-directory/credential-verifications" {
+            statuses.push("413");
+        }
         assert_eq!(actual.as_object().unwrap().len(), statuses.len(), "{path}");
         assert_eq!(
             expected.as_object().unwrap().len(),
