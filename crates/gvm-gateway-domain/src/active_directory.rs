@@ -188,7 +188,8 @@ pub struct ActiveDirectorySearchInput {
         deserialize_with = "present"
     )]
     pub scope: Option<ActiveDirectorySearchScope>,
-    /// Observed value; optional values preserve absence.
+    /// Explicit fetch limit from 1 to 10,000. Omit to use the backend-configured
+    /// ceiling (default 1,000). The backend can reject requests above its ceiling.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -261,7 +262,7 @@ impl ActiveDirectorySearchInput {
     /// Reject invalid selectors before dispatch, without interpreting DNs.
     pub fn validate(&self) -> Result<(), crate::GatewayError> {
         if uuid::Uuid::parse_str(&self.credential_id).is_err()
-            || self.max_results.is_some_and(|v| !(1..=1000).contains(&v))
+            || self.max_results.is_some_and(|v| !(1..=10_000).contains(&v))
             || self.tasks == Some(true) && self.targets != Some(true)
             || [&self.base_dn, &self.group_dn]
                 .into_iter()

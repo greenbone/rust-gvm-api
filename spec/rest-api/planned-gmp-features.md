@@ -168,7 +168,7 @@ to expose arbitrary GMP commands. Requires saved `credentialId` (UUID).
 | Optional JSON input | Contract/default when omitted |
 | --- | --- |
 | `scope` | `base`, `onelevel`, `subtree`; backend default `onelevel` |
-| `maxResults` | Integer 1–1000; backend default retained, not guessed |
+| `maxResults` | Integer 1–10,000; omission uses the backend-configured ceiling (default 1,000). Values above that ceiling can be rejected; no clamping or retry. |
 | `includeDisabledComputers` | Boolean; backend default true |
 | `targets`, `tasks`, `details` | Booleans; backend defaults false; `tasks=true` requires explicit `targets=true` |
 | `baseDn` | Nonempty string; default credential base DN |
