@@ -942,7 +942,7 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for JobAtInvalidation {
 }
 
 #[tokio::test]
-async fn disconnecting_worker_commits_failure_before_cancelling_sibling_jobs() {
+async fn disconnecting_worker_commits_failure_before_transport_teardown() {
     let _tracing = lock_tracing().await;
     let sibling_gate = Arc::new(Semaphore::new(0));
     let port = Arc::new(LifecycleReportPort::new([]).with_create_gate(Arc::clone(&sibling_gate)));
@@ -960,7 +960,7 @@ async fn disconnecting_worker_commits_failure_before_cancelling_sibling_jobs() {
     wait_for_call(&port.state, "create").await;
 
     // Run the reporting worker with a scoped tracing subscriber and let real
-    // session teardown cancel the sibling, which is held at the create call.
+    // session teardown without cancelling the sibling, which is held at the create call.
     let job_id = "reporting-job";
     let digest = SessionTokenDigest::from_token(&session.token);
     let request = CreateReportExportRequest::Json(JsonReportExportRequest {
@@ -1014,16 +1014,12 @@ async fn disconnecting_worker_commits_failure_before_cancelling_sibling_jobs() {
     assert_eq!(terminal.error.unwrap().code, "session_invalidated");
 
     tokio::time::timeout(Duration::from_secs(2), async {
-        while service.job_snapshot("admin", &sibling.id).unwrap().status != JobStatus::Cancelling {
-            tokio::task::yield_now().await;
-        }
-        sibling_gate.add_permits(1);
         while disconnected.lock().unwrap().is_empty() {
             tokio::task::yield_now().await;
         }
     })
     .await
-    .expect("teardown must cancel the sibling job and then disconnect");
+    .expect("transport teardown must not wait on another job");
     assert_eq!(disconnected.lock().unwrap().as_slice(), &[digest]);
     assert_eq!(
         service
@@ -1031,8 +1027,9 @@ async fn disconnecting_worker_commits_failure_before_cancelling_sibling_jobs() {
             .await
             .unwrap()
             .status,
-        JobStatus::Cancelled
+        JobStatus::Running
     );
+    sibling_gate.add_permits(1);
 }
 
 /// Once deletion has invalidated the token, dropping its caller must not
@@ -1345,4 +1342,60 @@ async fn stalled_backend_cancel_does_not_block_session_teardown() {
         JobStatus::Cancelled
     );
     assert_eq!(port.state.lock().unwrap().cancel_calls, 1);
+}
+
+#[tokio::test]
+async fn concurrent_request_transport_loss_does_not_cancel_reporting_worker() {
+    // A second request observes the disconnect while the reporting worker
+    // still owns its pending poll. Its eventual failure must remain visible.
+    let gate = Arc::new(Semaphore::new(0));
+    let port = Arc::new(LifecycleReportPort::new([]).with_poll_gate(gate.clone()));
+    port.state
+        .lock()
+        .unwrap()
+        .poll_responses
+        .push_back(Err(GatewayError::SessionInvalidated(
+            "test transport loss".into(),
+        )));
+    let mut ports = test_ports();
+    ports.reports = port.clone();
+    let service = GatewayService::new(ports, Arc::new(SessionManager::default()));
+    let session = service.session_manager().create("admin").unwrap();
+    let job = start_job(&service, &session.token).await;
+    wait_for_call(&port.state, "poll").await;
+
+    let result: Result<(), GatewayError> = service
+        .execute_with_resource(
+            "test.concurrent_request",
+            &session.token,
+            "test",
+            "report",
+            None,
+            |_| async {
+                Err(GatewayError::SessionInvalidated(
+                    "concurrent disconnect".into(),
+                ))
+            },
+        )
+        .await;
+    assert!(matches!(result, Err(GatewayError::SessionInvalidated(_))));
+    assert!(service.sessions.get(&session.token).unwrap().is_none());
+    assert_eq!(
+        service.job_snapshot("admin", &job.id).unwrap().status,
+        JobStatus::Running
+    );
+
+    // Reconciliation can also observe the already lost transport.
+    port.state
+        .lock()
+        .unwrap()
+        .poll_responses
+        .push_back(Err(GatewayError::SessionInvalidated(
+            "test reconciliation disconnect".into(),
+        )));
+    gate.add_permits(2);
+    let replacement = service.session_manager().create("admin").unwrap();
+    let terminal = wait_for_terminal(&service, &replacement.token, &job.id).await;
+    assert_eq!(terminal.status, JobStatus::Failed);
+    assert_eq!(terminal.error.unwrap().code, "session_invalidated");
 }

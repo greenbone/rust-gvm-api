@@ -270,6 +270,7 @@ impl GatewayService {
         request: CreateReportExportRequest,
         state_changed: Arc<Notify>,
     ) {
+        let _transport = self.check_transport_on_drop(&session_token);
         if self.mark_job_running(&job_id).is_err() {
             if self.job_cancellation_requested(&job_id).unwrap_or(false) {
                 let _ = self.mark_job_cancelled(&job_id);
@@ -321,8 +322,7 @@ impl GatewayService {
                 let _ = self.mark_job_succeeded(&job_id, artifact);
             }
             Err(failure) => {
-                // Commit the worker's outcome (including any requested cancellation)
-                // before teardown can mark this job as cancelled alongside its siblings.
+                // Publish the worker outcome before retiring its session.
                 let _ = self.mark_job_failed(&job_id, &failure.primary);
                 self.invalidate_backend_session(
                     &session_token,

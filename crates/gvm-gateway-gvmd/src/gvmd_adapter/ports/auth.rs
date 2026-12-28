@@ -14,6 +14,14 @@ impl AuthPort for GvmdAdapter {
             .await
     }
 
+    fn session_transport_retired(&self, session: &SessionTokenDigest) -> bool {
+        self.sessions.lock().is_ok_and(|sessions| {
+            sessions
+                .get(session)
+                .is_some_and(|client| client.transport_retired())
+        })
+    }
+
     async fn disconnect_session(&self, session: &SessionTokenDigest) -> Result<(), GatewayError> {
         self.sessions
             .lock()

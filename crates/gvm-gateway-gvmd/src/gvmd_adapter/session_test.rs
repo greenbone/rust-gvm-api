@@ -15,6 +15,7 @@ fn session_client_only_caches_capability_state_after_connect() {
             client: _,
             command_slots: _,
             credential_store_capability: _,
+            retired: _,
         }: SessionClient,
     ) {
     }

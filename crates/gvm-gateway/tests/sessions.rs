@@ -409,3 +409,61 @@ async fn gvmd_disconnect_requires_fresh_session_without_replay() {
     handle.abort();
     server.shutdown().await;
 }
+
+#[tokio::test]
+async fn dropped_exchange_releases_capacity_but_dropped_queue_wait_does_not() {
+    // Let the mock receive the request, but withhold its reply. The second
+    // request times out while queueing and must not retire the first's socket.
+    use gvm_gateway_domain::TargetQuery;
+    let server = MockGmpServer::builder()
+        .mode(ServerMode::Stateful)
+        .version(GmpVersion::V22_7)
+        .unix_socket_auto()
+        .inject_fault(Fault::on_command(
+            "get_targets",
+            FaultKind::Delay(Duration::from_secs(30)),
+        ))
+        .build()
+        .await
+        .unwrap();
+    let sessions = Arc::new(SessionManager::with_limits(
+        300,
+        SessionLimits {
+            max_global: Some(1),
+            max_per_user: Some(1),
+        },
+    ));
+    let service = live_gateway_service(
+        GvmdAdapter::unix_socket(server.socket_path().unwrap()),
+        sessions.clone(),
+    );
+    let session = service.create_session("admin", "admin").await.unwrap();
+    {
+        let first = service.list_targets(&session.token, TargetQuery::default());
+        tokio::pin!(first);
+        tokio::select! {
+            result = &mut first => panic!("the backend withheld the reply: {result:?}"),
+            result = tokio::time::timeout(Duration::from_secs(5), async {
+                while !server.command_history().iter().any(|entry| entry.command_name() == "get_targets") {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            }) => result.expect("first request reached the peer"),
+        }
+        assert!(tokio::time::timeout(
+            Duration::from_millis(20),
+            service.list_targets(&session.token, TargetQuery::default())
+        )
+        .await
+        .is_err());
+        assert!(
+            sessions.get(&session.token).unwrap().is_some(),
+            "queue wait left transport intact"
+        );
+    }
+    assert!(
+        sessions.get(&session.token).unwrap().is_none(),
+        "dropping the exchange synchronously releases capacity"
+    );
+    service.create_session("admin", "admin").await.unwrap();
+    server.shutdown().await;
+}
