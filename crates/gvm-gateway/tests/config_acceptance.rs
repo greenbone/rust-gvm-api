@@ -365,3 +365,30 @@ fn invalid_trusted_proxy_cidr_is_rejected() {
         .to_string()
         .contains("GVM_GATEWAY_TRUSTED_PROXY_CIDRS contains invalid CIDR"));
 }
+
+#[test]
+fn resolved_session_idle_timeout_must_be_positive() {
+    // Zero from either source is unusable, but a valid env override wins over the file.
+    let mut file = NamedTempFile::new().unwrap();
+    writeln!(file, "session_idle_timeout_secs = 0").unwrap();
+    let dir = tempdir().unwrap();
+    let missing_path = dir.path().join("missing-config.toml");
+    let cli = CliArgs {
+        config: Some(file.path().to_path_buf()),
+        ..CliArgs::default()
+    };
+    let env = |value: &str| {
+        BTreeMap::from([(
+            "GVM_GATEWAY_SESSION_IDLE_TIMEOUT_SECS".to_string(),
+            value.to_string(),
+        )])
+    };
+    for error in [
+        load_config_with_default_path(&cli, &BTreeMap::new(), &missing_path).unwrap_err(),
+        load_config_with_default_path(&CliArgs::default(), &env("0"), &missing_path).unwrap_err(),
+    ] {
+        assert!(error.to_string().contains("must be at least 1 second"));
+    }
+    let config = load_config_with_default_path(&cli, &env("1"), &missing_path).unwrap();
+    assert_eq!(config.session.idle_timeout_secs, 1);
+}

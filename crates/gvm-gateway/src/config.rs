@@ -393,6 +393,12 @@ pub fn load_config_with_default_path(
         config.bind = bind.clone();
     }
 
+    if config.session.idle_timeout_secs == 0 {
+        return Err(ConfigError::InvalidValue(
+            "session_idle_timeout_secs (GVM_GATEWAY_SESSION_IDLE_TIMEOUT_SECS) must be at least 1 second"
+                .to_string(),
+        ));
+    }
     config.transport_security.validate()?;
     Ok(config)
 }

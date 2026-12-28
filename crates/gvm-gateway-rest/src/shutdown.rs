@@ -4,15 +4,11 @@
 //! Shared graceful-shutdown runtime state for the REST gateway.
 
 use std::sync::{
-    atomic::{AtomicU8, AtomicUsize, Ordering},
+    atomic::{AtomicUsize, Ordering},
     Arc,
 };
 
 use tokio::sync::{watch, Notify};
-
-const PHASE_RUNNING: u8 = 0;
-const PHASE_DRAINING: u8 = 1;
-const PHASE_STOPPED: u8 = 2;
 
 /// Lifecycle phase of the REST gateway process.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -25,19 +21,8 @@ pub enum ShutdownPhase {
     Stopped,
 }
 
-impl ShutdownPhase {
-    fn from_u8(value: u8) -> Self {
-        match value {
-            PHASE_DRAINING => Self::Draining,
-            PHASE_STOPPED => Self::Stopped,
-            _ => Self::Running,
-        }
-    }
-}
-
 /// Shared shutdown runtime used by the server loop and REST middleware.
 pub struct ShutdownRuntime {
-    phase: AtomicU8,
     in_flight: AtomicUsize,
     phase_tx: watch::Sender<ShutdownPhase>,
     drained: Notify,
@@ -48,7 +33,6 @@ impl ShutdownRuntime {
     pub fn new() -> Self {
         let (phase_tx, _phase_rx) = watch::channel(ShutdownPhase::Running);
         Self {
-            phase: AtomicU8::new(PHASE_RUNNING),
             in_flight: AtomicUsize::new(0),
             phase_tx,
             drained: Notify::new(),
@@ -57,7 +41,7 @@ impl ShutdownRuntime {
 
     /// Current shutdown phase.
     pub fn phase(&self) -> ShutdownPhase {
-        ShutdownPhase::from_u8(self.phase.load(Ordering::Acquire))
+        *self.phase_tx.borrow()
     }
 
     /// Returns whether the gateway has entered drain/stop mode.
@@ -72,57 +56,40 @@ impl ShutdownRuntime {
 
     /// Transition from `Running` to `Draining`.
     pub fn begin_shutdown(&self) -> bool {
-        if self
-            .phase
-            .compare_exchange(
-                PHASE_RUNNING,
-                PHASE_DRAINING,
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            )
-            .is_ok()
-        {
-            let _ = self.phase_tx.send(ShutdownPhase::Draining);
-            if self.in_flight_requests() == 0 {
-                self.drained.notify_waiters();
+        let changed = self.phase_tx.send_if_modified(|phase| {
+            if *phase != ShutdownPhase::Running {
+                return false;
             }
+            *phase = ShutdownPhase::Draining;
             true
-        } else {
-            false
+        });
+        if changed && self.in_flight_requests() == 0 {
+            self.drained.notify_waiters();
         }
+        changed
     }
 
     /// Mark shutdown complete.
     pub fn mark_stopped(&self) {
-        self.phase.store(PHASE_STOPPED, Ordering::Release);
-        let _ = self.phase_tx.send(ShutdownPhase::Stopped);
+        self.phase_tx.send_replace(ShutdownPhase::Stopped);
         self.drained.notify_waiters();
     }
 
     /// Wait until shutdown begins.
     pub async fn wait_for_shutdown_start(&self) {
-        if self.is_shutting_down() {
-            return;
-        }
-
         let mut rx = self.phase_tx.subscribe();
-        loop {
-            if *rx.borrow() != ShutdownPhase::Running {
-                return;
-            }
-            if rx.changed().await.is_err() {
-                return;
-            }
-        }
+        let _ = rx.wait_for(|phase| *phase != ShutdownPhase::Running).await;
     }
 
     /// Wait until all accepted requests have completed.
     pub async fn wait_for_zero_in_flight(&self) {
         loop {
+            // notify_waiters observes futures created before the final guard drops.
+            let drained = self.drained.notified();
             if self.in_flight_requests() == 0 {
                 return;
             }
-            self.drained.notified().await;
+            drained.await;
         }
     }
 

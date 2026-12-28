@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Greenbone AG
 
 use super::*;
+use std::future::Future;
 
 #[tokio::test]
 async fn shutdown_runtime_rejects_new_requests_after_draining_starts() {
@@ -19,14 +20,35 @@ async fn shutdown_runtime_waits_for_in_flight_requests_to_finish() {
     let request = runtime.try_track_request().unwrap();
 
     runtime.begin_shutdown();
-    let waiter = tokio::spawn({
-        let runtime = Arc::clone(&runtime);
-        async move { runtime.wait_for_zero_in_flight().await }
-    });
-
-    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    assert!(!waiter.is_finished());
+    let mut waiter = std::pin::pin!(runtime.wait_for_zero_in_flight());
+    assert!(
+        std::future::poll_fn(|cx| {
+            std::task::Poll::Ready(waiter.as_mut().poll(cx).is_pending())
+        })
+        .await
+    );
 
     drop(request);
-    waiter.await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(1), waiter)
+        .await
+        .expect("the final guard wakes the drain waiter");
+}
+
+#[tokio::test]
+async fn late_shutdown_subscriber_sees_phase_without_an_earlier_receiver() {
+    let runtime = ShutdownRuntime::new();
+    assert!(runtime.begin_shutdown());
+    assert_eq!(
+        *runtime.phase_tx.subscribe().borrow(),
+        ShutdownPhase::Draining
+    );
+    tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        runtime.wait_for_shutdown_start(),
+    )
+    .await
+    .expect("a late subscriber must not wait for another phase");
+    runtime.mark_stopped();
+    assert!(!runtime.begin_shutdown());
+    assert_eq!(runtime.phase(), ShutdownPhase::Stopped);
 }
