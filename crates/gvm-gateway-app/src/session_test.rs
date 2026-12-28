@@ -246,6 +246,49 @@ async fn service_delete_session_not_found() {
 // Session reaper tests
 // ------------------------------------------------------------------------
 
+/// A slow mutation's response readback still has its backend session after
+/// the reaper could otherwise expire it, and completion releases the hold.
+#[tokio::test]
+async fn resource_operation_holds_session_through_mutation_readback() {
+    let auth = Arc::new(MockAuthPort::default());
+    let sessions = Arc::new(SessionManager::new(1));
+    let service =
+        create_test_service_with_auth_and_sessions(Arc::clone(&auth), Arc::clone(&sessions));
+    let reaper = SessionReaper::new(Arc::clone(&sessions), auth.clone());
+    let session = sessions.create("alice").unwrap();
+    let digest = SessionTokenDigest::from_token(&session.token);
+
+    let result = service
+        .execute_with_resource(
+            "test.modify",
+            &session.token,
+            "modify",
+            "target",
+            None,
+            |active_session| {
+                let reaper = &reaper;
+                let auth = &auth;
+                let sessions = &sessions;
+                async move {
+                    // Simulate backend mutation taking longer than the idle
+                    // timeout before its readback uses the same connection.
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    reaper.sweep_once_for_test().await;
+                    assert!(!auth.disconnected.lock().unwrap().contains(&digest));
+                    sessions
+                        .get_info(&active_session.token)
+                        .map(|info| info.state)
+                }
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(result, gvm_gateway_domain::SessionState::Active);
+    reaper.sweep_once_for_test().await;
+    assert!(auth.disconnected.lock().unwrap().contains(&digest));
+}
+
 /// The reaper disconnects expired sessions within one sweep interval.
 #[tokio::test]
 async fn reaper_disconnects_expired_sessions() {

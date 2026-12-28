@@ -447,6 +447,12 @@ impl SessionManager {
     /// Hold an active session so idle cleanup does not remove it while
     /// asynchronous backend work is still using the associated connection.
     pub fn hold(&self, token: &str) -> Result<SessionHold, GatewayError> {
+        self.hold_with_session(token).map(|(_session, hold)| hold)
+    }
+
+    /// Check that the session is active, touch it, and obtain a hold in a
+    /// single registry operation.
+    pub fn hold_with_session(&self, token: &str) -> Result<(Session, SessionHold), GatewayError> {
         let now = now_secs();
         let mut guard = self.inner.lock().map_err(|_| {
             GatewayError::BackendUnavailable("session registry unavailable".to_string())
@@ -464,10 +470,17 @@ impl SessionManager {
 
         stored.hold_count = stored.hold_count.saturating_add(1);
         stored.last_used_at = now;
-        Ok(SessionHold {
-            inner: Arc::clone(&self.inner),
-            token_digest,
-        })
+        Ok((
+            Session {
+                token: token.to_string(),
+                user: stored.user.clone(),
+                state: SessionState::Active,
+            },
+            SessionHold {
+                inner: Arc::clone(&self.inner),
+                token_digest,
+            },
+        ))
     }
 
     /// Expire an existing session.

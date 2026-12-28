@@ -145,7 +145,7 @@ pub(crate) async fn request_scoped_basic_auth_middleware(
     let response = next.run(request).await;
     let response_was_successful = response.status().is_success();
     match service.delete_session(&token).await {
-        Ok(()) => response,
+        Ok(()) | Err(GatewayError::NotFound(_)) => response,
         Err(error) if response_was_successful => {
             RestError::from_gateway_error(error, instance).into_response()
         }
