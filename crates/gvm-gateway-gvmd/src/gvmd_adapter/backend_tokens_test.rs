@@ -80,3 +80,35 @@ fn typed_server_categories_are_preserved_without_exposing_backend_details() {
         }
     }
 }
+
+#[test]
+fn feature_discovery_errors_preserve_category_with_distinct_safe_detail() {
+    // Discovery errors must never be reported as a disabled feature and must
+    // retain semantic auth400 classification without leaking upstream text.
+    for (status, message, unauthorized) in [
+        (400, "Authentication failed", true),
+        (500, "password-secret refresh-secret access-secret", false),
+    ] {
+        let error = safe_operation_error(
+            GvmError::Server {
+                status,
+                message: message.into(),
+            },
+            "backend JWT feature discovery failed",
+        );
+        assert_eq!(matches!(error, GatewayError::Unauthorized(_)), unauthorized);
+        assert_eq!(error.detail(), "backend JWT feature discovery failed");
+        assert!(!format!("{error:?}").contains("secret"));
+    }
+}
+
+#[test]
+fn discovery_timeout_is_distinct_from_disabled_feature() {
+    // Preserve the timeout category while discarding upstream details.
+    let error = safe_operation_error(
+        GvmError::Timeout(std::time::Duration::from_secs(30)),
+        "backend JWT feature discovery failed",
+    );
+    assert!(matches!(error, GatewayError::GatewayTimeout(_)));
+    assert_eq!(error.detail(), "backend JWT feature discovery failed");
+}

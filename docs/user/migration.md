@@ -82,3 +82,19 @@ previous Technology Preview input was misleading. Response-side
 ## Tech Preview breaking change: structured agent schedules (#730)
 
 This unreleased Tech Preview deliberately changes v1 schedule responses from string entries to objects. No negotiated or version endpoint is introduced. Migrate readers from `entry` to `entry.cron`; retain optional `entry.maxDelaySeconds` (absent differs from zero). Writes accept both legacy `"0 */6 * * *"` and `{"cron":"0 */6 * * *","maxDelaySeconds":30}` entries. Groups retain a single cron string and gain optional top-level `maxDelaySeconds`. Write delays are non-null integers in 0–2147483647; response observations preserve the full typed 0–4294967295 range. The public OpenAPI object schemas distinguish `AgentScheduleInput` writes from `AgentScheduleResponse` observations. Omission remains distinct from zero. An empty schedule array does not promise clearing schedules. Omitted group name on updates is preserved by fetching its authorized typed current representation; gvmd receives its required name. This behavior needs live Agent Control qualification.
+
+## Planned browser JWT cookies (#788; not available yet)
+
+Existing Basic authentication and opaque Bearer sessions do not change. Do not
+send a gvmd JWT as a Bearer session token: it is not silently reinterpreted.
+The approved browser mode will use two HttpOnly/Secure cookies, not JavaScript
+local storage, and reject mixed Authorization/cookie credentials. CLI JWT remains
+deferred. HTTPS, an explicit origin policy and coordinated refresh/logout are
+required; changing the API base path requires deleting cookies at the old path.
+
+The [browser contract](../../spec/rest-api/browser-jwt.md) and
+[planned OpenAPI document](../../spec/rest-api/browser-session.planned.yaml) are
+not part of the shipped runtime routes. Implementation is gated by
+[rust-gvm#901](https://github.com/greenbone/rust-gvm/issues/901) for trusted
+principal reconstruction; do not migrate clients until the implementation and
+real-backend browser qualification are complete.
