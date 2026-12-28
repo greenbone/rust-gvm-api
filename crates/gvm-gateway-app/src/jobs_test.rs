@@ -25,6 +25,7 @@ const EXPORT_ID: &str = "123e4567-e89b-12d3-a456-426614174222";
 #[derive(Default)]
 struct LifecycleState {
     calls: Vec<&'static str>,
+    report_reads: usize,
     result_pages: VecDeque<ResultPage>,
     result_queries: Vec<ResultQuery>,
     states: VecDeque<BackendReportExportState>,
@@ -44,6 +45,8 @@ struct LifecycleReportPort {
     poll_gate: Option<Arc<Semaphore>>,
     download_gate: Option<Arc<Semaphore>>,
     cancel_gate: Option<Arc<Semaphore>>,
+    json_metadata_delay: Duration,
+    result_page_delay: Duration,
 }
 
 impl LifecycleReportPort {
@@ -58,6 +61,8 @@ impl LifecycleReportPort {
             poll_gate: None,
             download_gate: None,
             cancel_gate: None,
+            json_metadata_delay: Duration::ZERO,
+            result_page_delay: Duration::ZERO,
         }
     }
 
@@ -103,6 +108,14 @@ impl ReportPort for LifecycleReportPort {
         id: &str,
         _: &GetReportOpts,
     ) -> Result<Report, GatewayError> {
+        let is_worker_read = {
+            let mut state = self.state.lock().unwrap();
+            state.report_reads += 1;
+            state.report_reads > 1
+        };
+        if is_worker_read && !self.json_metadata_delay.is_zero() {
+            tokio::time::sleep(self.json_metadata_delay).await;
+        }
         Ok(report(id))
     }
 
@@ -200,9 +213,18 @@ impl ReportPort for LifecycleReportPort {
         _: &str,
         query: &ResultQuery,
     ) -> Result<ResultPage, GatewayError> {
-        let mut state = self.state.lock().unwrap();
-        state.result_queries.push(query.clone());
-        Ok(state
+        self.state
+            .lock()
+            .unwrap()
+            .result_queries
+            .push(query.clone());
+        if !self.result_page_delay.is_zero() {
+            tokio::time::sleep(self.result_page_delay).await;
+        }
+        Ok(self
+            .state
+            .lock()
+            .unwrap()
             .result_pages
             .pop_front()
             .unwrap_or_else(|| ResultPage {
@@ -477,6 +499,89 @@ async fn json_export_fails_when_a_countless_backend_repeats_a_full_page() {
     assert_eq!(terminal.status, JobStatus::Failed);
     assert!(terminal.result.is_none());
     assert_eq!(port.state.lock().unwrap().result_queries.len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn json_export_metadata_read_is_bounded_by_the_job_deadline() {
+    // The metadata read in the worker (not the enqueue-time existence check)
+    // is part of the deadline, so it cannot strand a job before page one.
+    let mut report_port = LifecycleReportPort::new([]);
+    report_port.json_metadata_delay = Duration::from_secs(60);
+    let port = Arc::new(report_port);
+    let service = service(Arc::clone(&port));
+    let session = service.session_manager().create("admin").unwrap();
+    let job = start_json_job(&service, &session.token).await;
+
+    tokio::time::timeout(
+        Duration::from_secs(2),
+        service.wait_for_job_worker_for_tests(&job.id),
+    )
+    .await
+    .expect("metadata read must respect the job deadline")
+    .unwrap();
+    let terminal = service.get_job(&session.token, &job.id).await.unwrap();
+    assert_eq!(terminal.status, JobStatus::Failed);
+    assert_eq!(terminal.error.unwrap().code, "gateway_timeout");
+    let state = port.state.lock().unwrap();
+    assert_eq!(state.report_reads, 2);
+    assert!(state.result_queries.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn json_export_slow_pages_share_the_deadline_and_release_the_session_hold() {
+    // Each individual page is fast enough, but together they exceed the
+    // overall deadline. The failed job must not expose a partial artifact.
+    let mut port = LifecycleReportPort::new([]);
+    port.result_page_delay = Duration::from_millis(15);
+    port.state.lock().unwrap().result_pages.extend([
+        estimated_result_page(1, 0..JSON_EXPORT_PAGE_SIZE),
+        estimated_result_page(2, JSON_EXPORT_PAGE_SIZE..JSON_EXPORT_PAGE_SIZE + 1),
+    ]);
+    let port = Arc::new(port);
+    let mut ports = test_ports();
+    ports.reports = port.clone();
+    let sessions = Arc::new(SessionManager::new(1));
+    let service = GatewayService::new(ports, Arc::clone(&sessions));
+    service.set_report_export_policy_for_tests(Duration::from_millis(1), Duration::from_millis(25));
+    let session = sessions.create("admin").unwrap();
+    // Poll using a different session so the worker session's idle clock is untouched.
+    let observer = sessions.create("admin").unwrap();
+    let job = start_json_job(&service, &session.token).await;
+
+    tokio::time::timeout(
+        Duration::from_millis(29),
+        service.wait_for_job_worker_for_tests(&job.id),
+    )
+    .await
+    .expect("the deadline must bound both pages together")
+    .unwrap();
+    let terminal = service.get_job(&observer.token, &job.id).await.unwrap();
+    assert_eq!(terminal.status, JobStatus::Failed);
+    assert_eq!(terminal.error.unwrap().code, "gateway_timeout");
+    assert!(terminal.result.is_none());
+    {
+        let state = port.state.lock().unwrap();
+        assert_eq!(state.result_queries.len(), 2);
+        assert_eq!(
+            state.result_pages.len(),
+            1,
+            "the second fetch did not finish"
+        );
+    }
+    service
+        .wait_for_job_worker_for_tests(&job.id)
+        .await
+        .unwrap();
+
+    // SessionManager uses wall-clock seconds rather than Tokio's paused clock.
+    std::thread::sleep(Duration::from_millis(1100));
+    assert!(
+        sessions
+            .drain_expired()
+            .unwrap()
+            .contains(&SessionTokenDigest::from_token(&session.token)),
+        "completed worker must release its session hold"
+    );
 }
 
 #[tokio::test]

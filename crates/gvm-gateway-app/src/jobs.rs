@@ -47,6 +47,12 @@ struct JobPolicy {
     report_export_timeout: Duration,
 }
 
+struct ReportExportTiming {
+    deadline: Instant,
+    poll_interval: Duration,
+    reconciliation_timeout: Duration,
+}
+
 struct JobRecord {
     owner_user: String,
     session_token_digest: SessionTokenDigest,
@@ -256,33 +262,44 @@ impl GatewayService {
             return;
         }
 
-        let result = match request {
-            CreateReportExportRequest::GvmdReportFormat(request) => {
-                let request = ReportExportRequest {
-                    report_format_id: request.report_format_id,
-                    report_config_id: request.report_config_id,
-                    filter: request.filter,
-                    filter_id: request.filter_id,
-                };
-                self.run_backend_report_export(
-                    &job_id,
-                    &session_token,
-                    &report_id,
-                    &request,
-                    &state_changed,
-                )
-                .await
+        let result = async {
+            let (poll_interval, timeout) = self.report_export_policy()?;
+            let timing = ReportExportTiming {
+                deadline: Instant::now() + timeout,
+                poll_interval,
+                reconciliation_timeout: timeout.min(MAX_REPORT_EXPORT_RECONCILIATION_TIMEOUT),
+            };
+            match request {
+                CreateReportExportRequest::GvmdReportFormat(request) => {
+                    let request = ReportExportRequest {
+                        report_format_id: request.report_format_id,
+                        report_config_id: request.report_config_id,
+                        filter: request.filter,
+                        filter_id: request.filter_id,
+                    };
+                    self.run_backend_report_export(
+                        &job_id,
+                        &session_token,
+                        &report_id,
+                        &request,
+                        &state_changed,
+                        timing,
+                    )
+                    .await
+                }
+                CreateReportExportRequest::Json(request) => {
+                    self.export_report_json(
+                        &session_token,
+                        &report_id,
+                        request.filter,
+                        request.filter_id,
+                        timing.deadline,
+                    )
+                    .await
+                }
             }
-            CreateReportExportRequest::Json(request) => {
-                self.export_report_json(
-                    &session_token,
-                    &report_id,
-                    request.filter,
-                    request.filter_id,
-                )
-                .await
-            }
-        };
+        }
+        .await;
 
         match result {
             Ok(artifact) => {
@@ -305,9 +322,13 @@ impl GatewayService {
         report_id: &str,
         request: &ReportExportRequest,
         state_changed: &Notify,
+        timing: ReportExportTiming,
     ) -> Result<JobArtifact, GatewayError> {
-        let (poll_interval, timeout) = self.report_export_policy()?;
-        let deadline = Instant::now() + timeout;
+        let ReportExportTiming {
+            deadline,
+            poll_interval,
+            reconciliation_timeout,
+        } = timing;
         let created = await_report_export_operation(
             deadline,
             self.reports
@@ -390,7 +411,7 @@ impl GatewayService {
             self.reconcile_backend_export_best_effort(
                 session_token,
                 &export_id,
-                timeout.min(MAX_REPORT_EXPORT_RECONCILIATION_TIMEOUT),
+                reconciliation_timeout,
                 primary,
             )
             .await;
@@ -487,27 +508,29 @@ impl GatewayService {
         report_id: &str,
         filter_string: Option<String>,
         filter_id: Option<String>,
+        deadline: Instant,
     ) -> Result<JobArtifact, GatewayError> {
-        let mut report = self
-            .reports
-            .get_report(
+        let mut report = await_report_export_operation(
+            deadline,
+            self.reports.get_report(
                 session_token,
                 report_id,
                 &GetReportOpts {
                     page: 1,
                     per_page: 1,
                 },
-            )
-            .await?;
+            ),
+        )
+        .await?;
         report.results.clear();
 
         let mut page = 1u32;
         let mut seen_ids = HashSet::new();
         let mut results = Vec::new();
         loop {
-            let result_page = self
-                .reports
-                .get_report_results(
+            let result_page = await_report_export_operation(
+                deadline,
+                self.reports.get_report_results(
                     session_token,
                     report_id,
                     &ResultQuery {
@@ -516,8 +539,9 @@ impl GatewayService {
                         page,
                         per_page: JSON_EXPORT_PAGE_SIZE,
                     },
-                )
-                .await?;
+                ),
+            )
+            .await?;
 
             let item_count = result_page.data.len();
             // The backend must advance, even when it cannot supply a count.
@@ -554,6 +578,9 @@ impl GatewayService {
         let bytes = serde_json::to_vec(&export).map_err(|err| {
             GatewayError::Internal(format!("failed to serialize JSON report export: {err}"))
         })?;
+        if Instant::now() >= deadline {
+            return Err(report_export_timeout_error());
+        }
 
         Ok(JobArtifact {
             bytes,
