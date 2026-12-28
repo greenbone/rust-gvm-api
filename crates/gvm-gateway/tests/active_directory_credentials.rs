@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Greenbone AG
 //! HTTP contract fixtures only: no LDAP bind or live qualification.
+mod common;
+
 use async_trait::async_trait;
 use gvm_gateway_app::{GatewayPorts, GatewayService};
 use gvm_gateway_domain::*;
@@ -296,4 +298,67 @@ async fn ad_saved_and_inline_errors_preserve_status_without_sensitive_payloads()
         assert_eq!(calls.lock().unwrap().len(), 2);
         handle.abort();
     }
+}
+
+#[tokio::test]
+async fn configured_backend_ceiling_rejects_larger_searches_without_clamping_or_retry() {
+    // Model a GVMD deployment whose ceiling is 1,000, without a live LDAP server.
+    use gvm_mock_server::{GmpVersion, MockGmpServer, ServerMode};
+    let server = MockGmpServer::builder()
+        .mode(ServerMode::Fixture)
+        .version(GmpVersion::V22_8)
+        .override_response(
+            "help",
+            r#"<help_response status="200" status_text="OK"><schema format="XML"><command><name>get_active_directory_objects</name></command></schema></help_response>"#,
+        )
+        .override_response(
+            "get_active_directory_objects",
+            r#"<get_active_directory_objects_response status="400" status_text="Invalid max_results"/>"#,
+        )
+        .unix_socket_auto()
+        .build()
+        .await
+        .unwrap();
+    let harness = common::specialized_target_harness_from_server(server).await;
+    let path = "/gvm/public/v1/active-directory/object-searches";
+    let id = "123e4567-e89b-12d3-a456-426614174000";
+
+    for limit in [1001, 10_000] {
+        harness.server.clear_history();
+        let response = harness
+            .client
+            .post(harness.url(path))
+            .bearer_auth(&harness.token)
+            .json(&serde_json::json!({"credentialId": id, "maxResults": limit}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
+        assert_eq!(response.headers()["cache-control"], "no-store");
+        let problem: serde_json::Value = response.json().await.unwrap();
+        assert_eq!(problem["status"], 400);
+        assert_eq!(problem["code"], GatewayErrorCode::BadRequest.as_str());
+        assert_eq!(
+            problem["detail"],
+            "maxResults exceeds the Active Directory backend's configured search limit. Use a smaller value or omit maxResults."
+        );
+
+        let history = harness.server.command_history();
+        let searches: Vec<_> = history
+            .iter()
+            .filter(|record| record.command_name() == "get_active_directory_objects")
+            .collect();
+        assert_eq!(searches.len(), 1, "must send exactly one search");
+        assert_eq!(
+            std::str::from_utf8(searches[0].raw_xml()).unwrap(),
+            format!(
+                r#"<get_active_directory_objects credential_id="{id}" max_results="{limit}"/>"#
+            ),
+        );
+    }
+    harness.shutdown().await;
 }

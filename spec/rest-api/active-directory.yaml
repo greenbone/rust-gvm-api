@@ -75,7 +75,13 @@ components:
         credentialId: {type: string, format: uuid}
         scope:
           $ref: '#/components/schemas/ActiveDirectorySearchScope'
-        maxResults: {type: integer, minimum: 1, maximum: 1000}
+        maxResults:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          description: >-
+            Explicit fetch limit from 1 to 10,000. Omit to use the backend-configured
+            ceiling (default 1,000). The backend can reject requests above its ceiling.
         includeDisabledComputers: {type: boolean}
         targets: {type: boolean}
         tasks:
