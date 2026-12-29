@@ -351,7 +351,7 @@ impl AgentPort for GvmdAdapter {
     ) -> Result<AgentGroup, GatewayError> {
         if input.agent_ids.as_ref().is_some_and(Vec::is_empty) {
             return Err(GatewayError::InvalidInput(
-                "agentIds must contain at least one entry; clearing the agent selection is unsupported until rust-gvm issue #812"
+                "agentIds must contain at least one entry; GVMD rejects empty membership lists. Omit agentIds to preserve current membership."
                     .to_string(),
             ));
         }

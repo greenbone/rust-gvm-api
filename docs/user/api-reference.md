@@ -203,6 +203,10 @@ the tables are relative to `/gvm/public/v1` except `/gvm/health` and `/gvm/ready
 | `GET`, `PUT`, `DELETE` | `/web-application-targets/{id}` | Read, update, or delete a web-application target |
 | `POST` | `/web-application-targets/{id}/clone` | Clone a web-application target |
 
+When updating an agent group, omit `agentIds` to preserve its membership or
+send a non-empty list to replace it. The API rejects `"agentIds": []` with
+`400 bad_request` because GVMD does not support clearing membership this way.
+
 ### Tasks and audits
 
 | Methods | Path | Purpose |

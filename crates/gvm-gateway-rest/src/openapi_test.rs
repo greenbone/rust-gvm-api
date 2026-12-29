@@ -457,9 +457,10 @@ fn generated_openapi_preserves_key_schema_fields() {
         .filter_map(Value::as_str)
         .collect::<BTreeSet<_>>();
     assert!(modify_agent_group_required.contains("schedulerCronTime"));
+    assert!(!modify_agent_group_required.contains("agentIds"));
 
-    // Clearing agent-group membership cannot be encoded by the pinned typed
-    // rust-gvm request, so both contracts must reject an explicit empty list.
+    // Both contracts must describe omission, replacement, and the empty-list
+    // rejection consistently with current GVMD behavior.
     for (name, field) in [
         (
             "generated",
@@ -477,7 +478,8 @@ fn generated_openapi_preserves_key_schema_fields() {
             .unwrap_or_else(|| panic!("{name} agentIds update semantics"));
         assert!(description.contains("Omit to preserve"));
         assert!(description.contains("non-empty array replaces"));
-        assert!(description.contains("#812"));
+        assert!(description.contains("An empty array is rejected with 400 bad_request"));
+        assert!(description.contains("GVMD does not support clearing"));
     }
 
     let scanner_instruction_parameters = generated["paths"]

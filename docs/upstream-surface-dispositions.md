@@ -43,11 +43,11 @@ with unchanged method dispositions, to v0.11.0 release revision
 `bee36e69c2bfe9e4bc169a346600fcc9cebc2283`.
 
 The v0.11.0 public typed model adds generic NVT reference entries to result and
-catalog NVT responses, and its existing agent-group modification request now
-supports explicit membership clearing on compatible gvmd versions. Neither
-change adds a facade method or, by itself, changes the gateway's published REST
-contract; adopting new response fields or clear semantics remains a separate
-contract and implementation decision.
+catalog NVT responses without adding a facade method. For agent-group updates,
+omitting `agentIds` preserves membership and a non-empty list replaces it.
+Current GVMD rejects empty membership lists, so the gateway rejects an empty
+`agentIds` list with `400 bad_request`. Typed request support alone does not enable
+clearing membership.
 
 The v0.12.0 release packages the adopted feature stack without changing its
 typed-facade method inventory. The complete method-level closure record is the
