@@ -541,8 +541,6 @@ async fn json_export_slow_pages_share_the_deadline_and_release_the_session_hold(
     let service = GatewayService::new(ports, Arc::clone(&sessions));
     service.set_report_export_policy_for_tests(Duration::from_millis(1), Duration::from_millis(25));
     let session = sessions.create("admin").unwrap();
-    // Poll using a different session so the worker session's idle clock is untouched.
-    let observer = sessions.create("admin").unwrap();
     let job = start_json_job(&service, &session.token).await;
 
     tokio::time::timeout(
@@ -552,7 +550,8 @@ async fn json_export_slow_pages_share_the_deadline_and_release_the_session_hold(
     .await
     .expect("the deadline must bound both pages together")
     .unwrap();
-    let terminal = service.get_job(&observer.token, &job.id).await.unwrap();
+    // Inspect the worker outcome without relying on a second wall-clock session.
+    let terminal = service.job_snapshot("admin", &job.id).unwrap();
     assert_eq!(terminal.status, JobStatus::Failed);
     assert_eq!(terminal.error.unwrap().code, "gateway_timeout");
     assert!(terminal.result.is_none());
