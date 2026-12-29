@@ -164,6 +164,9 @@ pub struct SupportingResourceMeta {
 /// Domain host (asset) representation.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Host {
+    /// Backend identifier records, including unrecognized names.
+    #[serde(default)]
+    pub identifiers: Vec<crate::AssetIdentifier>,
     /// Shared resource metadata.
     #[serde(flatten)]
     pub meta: SupportingResourceMeta,

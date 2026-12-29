@@ -48,7 +48,7 @@ pub struct ModifyAssetInput {
     pub comment: Option<String>,
 }
 
-/// Generic asset identifier emitted by gvmd for non-host asset families.
+/// Asset identifier emitted by gvmd.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct AssetIdentifier {
     /// Optional identifier name.
@@ -60,6 +60,30 @@ pub struct AssetIdentifier {
     /// Optional identifier source.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// Structured provenance when supplied for a host identifier.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_details: Option<AssetIdentifierSource>,
+}
+
+/// Backend provenance of a host identifier.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetIdentifierSource {
+    /// Opaque backend source ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Backend source type.
+    #[serde(rename = "type")]
+    pub source_type: String,
+    /// Optional source name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Optional source data.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
+    /// Whether the source was deleted, when reported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deleted: Option<bool>,
 }
 
 /// Host summary embedded in operating-system asset responses.

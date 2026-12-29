@@ -654,3 +654,11 @@ Classic target create/modify accept optional source selectors `manual` and
 preserves the saved value. Read/list source is optional and open to future server
 values. Existing filter forwarding and clone behavior remain server-owned; the
 gateway never synthesizes provenance.
+
+### Host identifiers
+
+Host results from both `/hosts` and `/assets?type=host` include an
+`identifiers` array. The gateway preserves distinct names and values (including
+`hostname`, `fqdn`, `agentID`, and unknown names). When the backend returns no identifiers,
+`/hosts` returns an empty array and `/assets` omits the field. An identifier can include a source label and
+`sourceDetails` with the backend's structured provenance, when supplied.

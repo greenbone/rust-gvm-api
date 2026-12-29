@@ -622,7 +622,10 @@ fn generated_openapi_preserves_key_schema_fields() {
         .get("identifiers")
         .is_some());
     assert!(schemas["Host"]["properties"].get("type").is_none());
-    assert!(schemas["Host"]["properties"].get("identifiers").is_none());
+    assert_eq!(
+        schemas["Host"]["properties"]["identifiers"]["items"]["$ref"],
+        "#/components/schemas/AssetIdentifier"
+    );
     assert!(schemas["GenericConfig"]["properties"]
         .get("usageType")
         .is_some());
