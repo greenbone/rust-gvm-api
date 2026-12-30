@@ -268,6 +268,7 @@ fn report_drill_downs_serialize_as_purpose_shaped_summaries() {
             data: vec![ReportHost {
                 id: Some("host-row".to_string()),
                 name: Some("192.0.2.10".to_string()),
+                hostname: None,
                 severity: Some("7.5".to_string()),
             }],
             pagination: pagination.clone(),

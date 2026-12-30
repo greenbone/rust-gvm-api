@@ -216,6 +216,9 @@ pub(crate) struct ReportHostResponse {
     id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<String>,
+    /// Hostname selected by GVMD, including its FQDN fallback; omitted if unavailable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hostname: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     severity: Option<String>,
 }
@@ -225,6 +228,7 @@ impl From<ReportHost> for ReportHostResponse {
         Self {
             id: host.id,
             name: host.name,
+            hostname: host.hostname,
             severity: host.severity,
         }
     }
