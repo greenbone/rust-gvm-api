@@ -203,6 +203,16 @@ the tables are relative to `/gvm/public/v1` except `/gvm/health` and `/gvm/ready
 | `GET`, `PUT`, `DELETE` | `/web-application-targets/{id}` | Read, update, or delete a web-application target |
 | `POST` | `/web-application-targets/{id}/clone` | Clone a web-application target |
 
+Target create and update accept `"aliveTest": "Host Discovery IPv6"`.
+Saving a target does not verify scanner support. Current GVMD rejects OSP task
+start and resume with HTTP `400 bad_request` and the detail
+`Host Discovery IPv6 is not supported by OSP scanners`. GVMD also checks queued
+OSP scans before launch and interrupts them if the target uses this option.
+For an OSP task, choose a different alive test on the target before retrying,
+or switch to a scanner deployment that supports this option. GVMD passes the
+setting to openvasd, but neither a successful target write nor the negotiated
+GMP version alone establishes support for a deployed scanner.
+
 When updating an agent group, omit `agentIds` to preserve its membership or
 send a non-empty list to replace it. The API rejects `"agentIds": []` with
 `400 bad_request` because GVMD does not support clearing membership this way.

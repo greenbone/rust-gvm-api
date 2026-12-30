@@ -1070,7 +1070,8 @@ fn generated_and_curated_response_enums_accept_known_and_unknown_values_of_the_r
                 "ICMP, ARP Ping",
                 "TCP-ACK Service, ARP Ping",
                 "ICMP, TCP-ACK Service, ARP Ping",
-                "Consider Alive"
+                "Consider Alive",
+                "Host Discovery IPv6"
             ]),
         ),
         (
@@ -1244,7 +1245,8 @@ fn generated_and_curated_response_enums_accept_known_and_unknown_values_of_the_r
                 "ICMP, ARP Ping",
                 "TCP-ACK Service, ARP Ping",
                 "ICMP, TCP-ACK Service, ARP Ping",
-                "Consider Alive"
+                "Consider Alive",
+                "Host Discovery IPv6"
             ]),
         ),
         (
@@ -1464,6 +1466,35 @@ fn representative_serialized_responses_validate_against_generated_and_curated_en
             &wrong_config,
             context,
         );
+    }
+}
+
+#[test]
+fn generated_and_curated_target_writes_document_ipv6_host_discovery() {
+    // Both write schemas advertise the new canonical value without opening
+    // writes to unknown values (which are deliberately allowed on reads).
+    let generated = build_openapi();
+    let schemas = &generated["components"]["schemas"];
+    let root = root_spec_path();
+    let dir = root.parent().expect("REST spec directory");
+    let targets = read_yaml(&dir.join("targets.yaml"));
+    let common = read_yaml(&dir.join("common.yaml"));
+    let curated_alive_test = &common["components"]["schemas"]["AliveTest"];
+
+    for request in ["CreateTarget", "ModifyTarget"] {
+        assert_eq!(
+            targets["components"]["schemas"][request]["properties"]["aliveTest"]["$ref"],
+            "./common.yaml#/components/schemas/AliveTest"
+        );
+        let generated_alive_test =
+            resolve_local_schema_ref(schemas, &schemas[request]["properties"]["aliveTest"]);
+        for schema in [generated_alive_test, curated_alive_test] {
+            assert!(schema_accepts_instance(
+                schema,
+                &json!("Host Discovery IPv6")
+            ));
+            assert!(!schema_accepts_instance(schema, &json!("Passive DNS")));
+        }
     }
 }
 

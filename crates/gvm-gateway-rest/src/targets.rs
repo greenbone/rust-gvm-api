@@ -54,6 +54,7 @@ open_string_enum! {
         TcpAckServiceArpPing => "TCP-ACK Service, ARP Ping",
         IcmpTcpAckServiceArpPing => "ICMP, TCP-ACK Service, ARP Ping",
         ConsiderAlive => "Consider Alive",
+        HostDiscoveryIpv6 => "Host Discovery IPv6",
     }
 }
 
