@@ -76,8 +76,14 @@ components:
                 - OpenVAS
                 - CVE
                 - OSP
+                - "12"
             - type: string
-          description: Known values are listed for documentation and client generation. This list is not exhaustive; unknown future values may also be returned verbatim, and clients must preserve them.
+          description: Known values are listed for documentation and client generation. This list is not exhaustive; unknown future values may also be returned verbatim, and clients must preserve them. Value `12` denotes the predefined Scan Cluster OpenVASD scanner.
+        disabled:
+          type: boolean
+          description: Whether a required scanner feature is disabled, if reported by the backend. Omission does not establish availability.
+        info:
+          $ref: "#/components/schemas/ScannerInfo"
         credential:
           $ref: "./common.yaml#/components/schemas/ResourceRef"
         caPub:
@@ -87,6 +93,27 @@ components:
           type: boolean
         writable:
           type: boolean
+
+    ScannerInfo:
+      type: object
+      description: Public scanner details, when available. Scanner parameters and their defaults are not exposed.
+      properties:
+        scanner:
+          $ref: "#/components/schemas/ScannerComponentInfo"
+        daemon:
+          $ref: "#/components/schemas/ScannerComponentInfo"
+        protocol:
+          $ref: "#/components/schemas/ScannerComponentInfo"
+        description:
+          type: string
+
+    ScannerComponentInfo:
+      type: object
+      properties:
+        name:
+          type: string
+        version:
+          type: string
 
     ScannerList:
       type: object

@@ -655,6 +655,12 @@ pub(crate) fn generic_config_from_gmp(config: gvm_gmp::responses::GenericConfig)
 }
 
 pub(crate) fn scanner_from_gmp(scanner: gvm_gmp::responses::Scanner) -> Scanner {
+    use gvm_gateway_domain::{ScannerComponentInfo, ScannerInfo};
+
+    let component = |value: gvm_gmp::responses::ScannerComponentInfo| ScannerComponentInfo {
+        name: value.name,
+        version: value.version,
+    };
     Scanner {
         id: scanner.meta.id.to_string(),
         name: scanner.meta.name,
@@ -662,6 +668,13 @@ pub(crate) fn scanner_from_gmp(scanner: gvm_gmp::responses::Scanner) -> Scanner 
         host: scanner.host,
         port: scanner.port.map(|p| p as u32),
         scanner_type: scanner.scanner_type,
+        disabled: scanner.disabled,
+        info: scanner.info.map(|info| ScannerInfo {
+            scanner: info.scanner.map(component),
+            daemon: info.daemon.map(component),
+            protocol: info.protocol.map(component),
+            description: info.description,
+        }),
         credential: scanner.credential.map(resource_ref_from_named_entity),
         ca_pub: scanner.ca_pub,
         in_use: scanner.meta.in_use,

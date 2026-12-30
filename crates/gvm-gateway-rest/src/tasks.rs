@@ -942,6 +942,7 @@ pub(crate) fn start_task_docs(op: TransformOperation<'_>) -> TransformOperation<
     let op = problem_response::<401>(op, "Authentication required or session expired");
     let op = problem_response::<404>(op, "Resource not found");
     let op = problem_response::<409>(op, "Resource state conflict");
+    let op = problem_response::<503>(op, "Scan Cluster is not configured correctly for this task");
     problem_response::<504>(op, "Backend service did not respond in time")
 }
 

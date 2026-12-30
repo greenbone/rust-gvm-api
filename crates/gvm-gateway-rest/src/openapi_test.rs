@@ -1129,7 +1129,7 @@ fn generated_and_curated_response_enums_accept_known_and_unknown_values_of_the_r
             json!("OpenVAS"),
             json!("Sensor"),
             json!(1),
-            json!(["OpenVAS", "CVE", "OSP"]),
+            json!(["OpenVAS", "CVE", "OSP", "12"]),
         ),
         (
             "generated AlertEvent",
@@ -1288,7 +1288,7 @@ fn generated_and_curated_response_enums_accept_known_and_unknown_values_of_the_r
             json!("OpenVAS"),
             json!("Sensor"),
             json!(1),
-            json!(["OpenVAS", "CVE", "OSP"]),
+            json!(["OpenVAS", "CVE", "OSP", "12"]),
         ),
         (
             "curated Alert.event",
