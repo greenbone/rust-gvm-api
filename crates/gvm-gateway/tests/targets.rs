@@ -3,12 +3,14 @@ mod common;
 use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
-use common::{graceful_shutdown_harness, target_harness};
+use common::{graceful_shutdown_harness, specialized_target_harness_from_server, target_harness};
 use gvm_gateway_domain::{
     CreateTargetInput, GatewayError, ModifyTargetInput, Pagination, ResourceRef, Target,
     TargetPage, TargetPort, TargetQuery,
 };
-use gvm_mock_server::{Resource, ResourceStore};
+use gvm_mock_server::{
+    Fault, FaultKind, GmpVersion, MockGmpServer, Resource, ResourceStore, ServerMode,
+};
 use http::StatusCode;
 use uuid::Uuid;
 
@@ -228,6 +230,100 @@ async fn create_target() {
         .iter()
         .any(|record| record.command_name() == "create_target"));
 
+    harness.shutdown().await;
+}
+
+#[tokio::test]
+async fn host_discovery_ipv6_alive_test_maps_to_gmp_and_reads_back() {
+    // Exercise JSON create/modify, typed GMP dispatch, and GVMD-shaped
+    // readback in a single flow, including a change from a different value.
+    const ALIVE_TEST_XML: &str = "<alive_tests>Host Discovery IPv6</alive_tests>";
+    let harness = target_harness(|_| {}).await;
+    let response = harness
+        .create_target(serde_json::json!({
+            "name": "IPv6 target",
+            "hosts": ["2001:db8::1"],
+            "aliveTest": "Host Discovery IPv6"
+        }))
+        .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let created: serde_json::Value = response.json().await.unwrap();
+    let id = created["id"].as_str().unwrap();
+    let create = harness
+        .server
+        .command_history()
+        .into_iter()
+        .find(|record| record.command_name() == "create_target")
+        .expect("create_target command");
+    assert!(std::str::from_utf8(create.raw_xml())
+        .unwrap()
+        .contains(ALIVE_TEST_XML));
+
+    let response = harness.get_target(id).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let target: serde_json::Value = response.json().await.unwrap();
+    assert_eq!(target["aliveTest"], "Host Discovery IPv6");
+
+    let response = harness
+        .update_target(id, serde_json::json!({"aliveTest": "ICMP Ping"}))
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let target: serde_json::Value = response.json().await.unwrap();
+    assert_eq!(target["aliveTest"], "ICMP Ping");
+
+    harness.server.clear_history();
+    let response = harness
+        .update_target(id, serde_json::json!({"aliveTest": "Host Discovery IPv6"}))
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let target: serde_json::Value = response.json().await.unwrap();
+    assert_eq!(target["aliveTest"], "Host Discovery IPv6");
+    let modify = harness
+        .server
+        .command_history()
+        .into_iter()
+        .find(|record| record.command_name() == "modify_target")
+        .expect("modify_target command");
+    assert_eq!(
+        std::str::from_utf8(modify.raw_xml()).unwrap(),
+        format!(r#"<modify_target target_id="{id}">{ALIVE_TEST_XML}</modify_target>"#)
+    );
+    harness.shutdown().await;
+}
+
+#[tokio::test]
+async fn osp_task_actions_preserve_gvmd_ipv6_alive_test_rejection() {
+    // Simulate the documented GVMD rejection without asking the mock to
+    // infer scanner capabilities; both actions must expose the same detail.
+    const DETAIL: &str = "Host Discovery IPv6 is not supported by OSP scanners";
+    let mut builder = MockGmpServer::builder()
+        .mode(ServerMode::Stateful)
+        .version(GmpVersion::V22_8)
+        .unix_socket_auto();
+    for command in ["start_task", "resume_task"] {
+        builder = builder.inject_fault(Fault::on_command(
+            command,
+            FaultKind::ErrorStatus {
+                code: 400,
+                message: DETAIL.into(),
+            },
+        ));
+    }
+    let harness = specialized_target_harness_from_server(builder.build().await.unwrap()).await;
+    let task_id = Uuid::new_v4();
+    for action in ["start", "resume"] {
+        let response = harness
+            .client
+            .post(harness.url(&format!("/gvm/public/v1/tasks/{task_id}/{action}")))
+            .bearer_auth(&harness.token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let problem: serde_json::Value = response.json().await.unwrap();
+        assert_eq!(problem["code"], "bad_request");
+        assert_eq!(problem["detail"], DETAIL);
+    }
     harness.shutdown().await;
 }
 

@@ -153,6 +153,10 @@ pub(crate) enum TargetSourceDoc {
     ActiveDirectory,
 }
 
+/// Target alive-test strategy. GVMD rejects OSP task start/resume with Host
+/// Discovery IPv6 and rechecks queued OSP tasks at launch. Choose another
+/// alive test for OSP or use a scanner deployment that supports the option.
+/// The GMP version alone does not establish support.
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 pub(crate) enum AliveTestDoc {
     #[serde(rename = "Scan Config Default")]
@@ -175,6 +179,8 @@ pub(crate) enum AliveTestDoc {
     IcmpTcpAckServiceArpPing,
     #[serde(rename = "Consider Alive")]
     ConsiderAlive,
+    #[serde(rename = "Host Discovery IPv6")]
+    HostDiscoveryIpv6,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema, Serialize)]
