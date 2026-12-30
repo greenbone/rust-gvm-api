@@ -25,11 +25,11 @@ axum = "0.8.9"
 clap = { version = "4.6.1", features = ["derive"] }
 # Keep all five workspace components on one immutable rust-gvm commit so Cargo
 # resolves a coherent upstream snapshot.
-gvm-client = { git = "https://github.com/greenbone/rust-gvm", rev = "bf126cffae07aeffb150aa04bd420ed49cc45261" }
-gvm-connection = { git = "https://github.com/greenbone/rust-gvm", rev = "bf126cffae07aeffb150aa04bd420ed49cc45261" }
-gvm-gmp = { git = "https://github.com/greenbone/rust-gvm", rev = "bf126cffae07aeffb150aa04bd420ed49cc45261", features = ["serde"] }
-gvm-mock-server = { git = "https://github.com/greenbone/rust-gvm", rev = "bf126cffae07aeffb150aa04bd420ed49cc45261" }
-gvm-protocol = { git = "https://github.com/greenbone/rust-gvm", rev = "bf126cffae07aeffb150aa04bd420ed49cc45261" }
+gvm-client = { git = "https://github.com/greenbone/rust-gvm", rev = "afce292a11478a36295aebb572e4eb2173b9e431" }
+gvm-connection = { git = "https://github.com/greenbone/rust-gvm", rev = "afce292a11478a36295aebb572e4eb2173b9e431" }
+gvm-gmp = { git = "https://github.com/greenbone/rust-gvm", rev = "afce292a11478a36295aebb572e4eb2173b9e431", features = ["serde"] }
+gvm-mock-server = { git = "https://github.com/greenbone/rust-gvm", rev = "afce292a11478a36295aebb572e4eb2173b9e431" }
+gvm-protocol = { git = "https://github.com/greenbone/rust-gvm", rev = "afce292a11478a36295aebb572e4eb2173b9e431" }
 http = "1.4.1"
 opentelemetry = { version = "0.33.0", features = ["trace"] }
 opentelemetry-otlp = { version = "0.33.0", features = ["grpc-tonic", "trace"] }

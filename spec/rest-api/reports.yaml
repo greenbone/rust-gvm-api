@@ -680,6 +680,9 @@ components:
         name:
           type: string
           description: Host label from the report summary row.
+        hostname:
+          type: string
+          description: Hostname selected by GVMD, including its FQDN fallback; omitted if unavailable.
         severity:
           type: string
           description: Backend severity summary for the host row.

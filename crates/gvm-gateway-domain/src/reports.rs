@@ -111,6 +111,9 @@ pub struct ReportHost {
     /// Backend host label.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Hostname selected by GVMD, including its FQDN fallback.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hostname: Option<String>,
     /// Backend severity summary.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub severity: Option<String>,

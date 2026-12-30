@@ -868,6 +868,7 @@ pub(crate) fn report_host_from_gmp(host: gvm_gmp::responses::ReportHostSummary) 
     ReportHost {
         id: host.id,
         name: host.name,
+        hostname: host.hostname,
         severity: host.severity,
     }
 }
