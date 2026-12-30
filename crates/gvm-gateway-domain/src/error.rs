@@ -16,6 +16,8 @@ pub enum GatewayErrorCode {
     NotFound,
     /// Request input was invalid.
     BadRequest,
+    /// A task launch was blocked by an active maintenance window.
+    MaintenanceWindowActive,
     /// Authentication failed.
     Unauthorized,
     /// Session expired due to idle timeout or cleanup.
@@ -43,6 +45,7 @@ impl GatewayErrorCode {
             Self::NotImplemented => "not_implemented",
             Self::NotFound => "not_found",
             Self::BadRequest => "bad_request",
+            Self::MaintenanceWindowActive => "maintenance_window_active",
             Self::Unauthorized => "unauthorized",
             Self::SessionExpired => "session_expired",
             Self::SessionInvalidated => "session_invalidated",
@@ -62,6 +65,7 @@ impl GatewayErrorCode {
             Self::NotImplemented => "not-implemented",
             Self::NotFound => "not-found",
             Self::BadRequest => "bad-request",
+            Self::MaintenanceWindowActive => "maintenance-window-active",
             Self::Unauthorized => "unauthorized",
             Self::SessionExpired => "session-expired",
             Self::SessionInvalidated => "session-invalidated",
@@ -87,6 +91,8 @@ pub enum GatewayError {
     NotFound(String),
     /// Request input was invalid.
     InvalidInput(String),
+    /// A task launch was blocked by an active maintenance window.
+    MaintenanceWindowActive(String),
     /// Session or credentials were invalid.
     Unauthorized(String),
     /// Session expired due to timeout or cleanup.
@@ -114,6 +120,7 @@ impl GatewayError {
             Self::NotImplemented(_) => GatewayErrorCode::NotImplemented,
             Self::NotFound(_) => GatewayErrorCode::NotFound,
             Self::InvalidInput(_) => GatewayErrorCode::BadRequest,
+            Self::MaintenanceWindowActive(_) => GatewayErrorCode::MaintenanceWindowActive,
             Self::Unauthorized(_) => GatewayErrorCode::Unauthorized,
             Self::SessionExpired(_) => GatewayErrorCode::SessionExpired,
             Self::SessionInvalidated(_) => GatewayErrorCode::SessionInvalidated,
@@ -138,6 +145,7 @@ impl GatewayError {
             | Self::NotImplemented(detail)
             | Self::NotFound(detail)
             | Self::InvalidInput(detail)
+            | Self::MaintenanceWindowActive(detail)
             | Self::Unauthorized(detail)
             | Self::SessionExpired(detail)
             | Self::SessionInvalidated(detail)

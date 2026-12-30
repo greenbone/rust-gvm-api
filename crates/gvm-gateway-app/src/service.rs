@@ -233,6 +233,7 @@ fn error_category(error: &GatewayError) -> &'static str {
         GatewayError::NotImplemented(_) => "not_implemented",
         GatewayError::NotFound(_) => "not_found",
         GatewayError::InvalidInput(_) => "invalid_input",
+        GatewayError::MaintenanceWindowActive(_) => "maintenance_window_active",
         GatewayError::Unauthorized(_) => "unauthorized",
         GatewayError::SessionExpired(_) => "session_expired",
         GatewayError::SessionInvalidated(_) => "session_invalidated",

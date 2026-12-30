@@ -187,6 +187,12 @@ feeds; supporting resources; SecInfo resources; and system endpoints.
 | `POST` | `/gvm/public/v1/tasks/{id}/stop` | Stop task |
 | `POST` | `/gvm/public/v1/tasks/{id}/resume` | Resume task |
 
+When GVMD rejects a manual task or audit start or resume because the task
+owner's maintenance window is active, the REST API returns HTTP 400 with
+problem code `maintenance_window_active`. This is distinct from other invalid
+input (`bad_request`). A launch accepted into the queue can later be reported
+as `Interrupted` if the owner's window is active at dispatch.
+
 #### Reports
 
 | Method | Path | Description |
@@ -348,6 +354,14 @@ Policy creation likewise requires an explicit active policy base in
 | `GET` | `/gvm/public/v1/user-settings` | List current-user settings |
 | `GET` | `/gvm/public/v1/user-settings/{id}` | Get one current-user setting |
 | `PUT` | `/gvm/public/v1/user-settings/{id}` | Update one current-user setting |
+
+The authenticated user can discover the **Maintenance Window** setting ID
+via `GET /gvm/public/v1/user-settings`, then update that setting via
+`PUT /gvm/public/v1/user-settings/{id}`. Send the iCalendar text in the JSON
+`value` field, or an empty string to clear the window. A one-time window
+without an end or duration remains active from its start until cleared or
+changed. Recurring windows require a positive duration. GVMD validates the
+iCalendar value.
 
 User deletion supports only the canonical plain
 `DELETE /gvm/public/v1/users/{id}` operation. Typed gvmd user deletion has no

@@ -1275,9 +1275,11 @@ fn report_export_job_problem(error: &GatewayError) -> JobProblem {
         GatewayError::NotFound(_) => {
             GatewayError::NotFound("The report export resource was not found.".to_string())
         }
-        GatewayError::InvalidInput(_) => GatewayError::InvalidInput(
-            "The backend rejected the report export request.".to_string(),
-        ),
+        GatewayError::InvalidInput(_) | GatewayError::MaintenanceWindowActive(_) => {
+            GatewayError::InvalidInput(
+                "The backend rejected the report export request.".to_string(),
+            )
+        }
         GatewayError::Unauthorized(_) => GatewayError::Unauthorized(
             "Authentication is required to export the report.".to_string(),
         ),

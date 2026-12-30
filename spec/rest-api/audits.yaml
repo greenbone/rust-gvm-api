@@ -136,6 +136,8 @@ paths:
             application/json:
               schema:
                 $ref: "./tasks.yaml#/components/schemas/TaskAction"
+        "400":
+          $ref: "./common.yaml#/components/responses/TaskLaunchBadRequest"
         "401":
           $ref: "./common.yaml#/components/responses/Unauthorized"
         "502":
@@ -182,6 +184,8 @@ paths:
             application/json:
               schema:
                 $ref: "./tasks.yaml#/components/schemas/TaskAction"
+        "400":
+          $ref: "./common.yaml#/components/responses/TaskLaunchBadRequest"
         "401":
           $ref: "./common.yaml#/components/responses/Unauthorized"
         "502":

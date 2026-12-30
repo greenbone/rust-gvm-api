@@ -117,6 +117,19 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetail"
 
+    TaskLaunchBadRequest:
+      headers:
+        traceparent:
+          $ref: "#/components/headers/Traceparent"
+      description: >
+        Invalid request. If GVMD rejects the launch because the task owner's maintenance window
+        is active, the problem code is `maintenance_window_active`; other invalid input uses
+        `bad_request`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+
     Unauthorized:
       headers:
         traceparent:

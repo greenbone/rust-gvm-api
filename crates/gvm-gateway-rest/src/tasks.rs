@@ -925,6 +925,8 @@ pub(crate) fn delete_task_docs(op: TransformOperation<'_>) -> TransformOperation
     problem_response::<404>(op, "Resource not found")
 }
 
+const TASK_LAUNCH_BAD_REQUEST: &str = "Invalid request. If GVMD rejects the launch because the task owner's maintenance window is active, the problem code is `maintenance_window_active`; other invalid input uses `bad_request`.";
+
 /// OpenAPI transform for `POST /gvm/public/v1/tasks/{id}/start`.
 pub(crate) fn start_task_docs(op: TransformOperation<'_>) -> TransformOperation<'_> {
     let op = op
@@ -936,6 +938,7 @@ pub(crate) fn start_task_docs(op: TransformOperation<'_>) -> TransformOperation<
         .input::<Path<ResourceIdPathDoc>>()
         .response_with::<200, Json<TaskActionResponse>, _>(ok_json("Task started"));
 
+    let op = problem_response::<400>(op, TASK_LAUNCH_BAD_REQUEST);
     let op = problem_response::<401>(op, "Authentication required or session expired");
     let op = problem_response::<404>(op, "Resource not found");
     let op = problem_response::<409>(op, "Resource state conflict");
@@ -969,6 +972,7 @@ pub(crate) fn resume_task_docs(op: TransformOperation<'_>) -> TransformOperation
         .input::<Path<ResourceIdPathDoc>>()
         .response_with::<200, Json<TaskActionResponse>, _>(ok_json("Task resumed"));
 
+    let op = problem_response::<400>(op, TASK_LAUNCH_BAD_REQUEST);
     let op = problem_response::<401>(op, "Authentication required or session expired");
     let op = problem_response::<404>(op, "Resource not found");
     problem_response::<409>(op, "Resource state conflict")
@@ -1236,6 +1240,7 @@ pub(crate) fn start_audit_docs(op: TransformOperation<'_>) -> TransformOperation
         .input::<Path<ResourceIdPathDoc>>()
         .response_with::<200, Json<TaskActionResponse>, _>(ok_json("Audit started"));
 
+    let op = problem_response::<400>(op, TASK_LAUNCH_BAD_REQUEST);
     let op = problem_response::<401>(op, "Authentication required or session expired");
     let op = problem_response::<404>(op, "Resource not found");
     let op = problem_response::<409>(op, "Resource state conflict");
@@ -1269,6 +1274,7 @@ pub(crate) fn resume_audit_docs(op: TransformOperation<'_>) -> TransformOperatio
         .input::<Path<ResourceIdPathDoc>>()
         .response_with::<200, Json<TaskActionResponse>, _>(ok_json("Audit resumed"));
 
+    let op = problem_response::<400>(op, TASK_LAUNCH_BAD_REQUEST);
     let op = problem_response::<401>(op, "Authentication required or session expired");
     let op = problem_response::<404>(op, "Resource not found");
     problem_response::<409>(op, "Resource state conflict")
