@@ -590,7 +590,12 @@ paths:
       operationId: modifyUserSetting
       tags: [User Settings]
       summary: Update one current-user setting
-      description: Updates one setting for the authenticated principal by ID.
+      description: >
+        Updates one setting for the authenticated principal by ID. For the Maintenance Window
+        setting (discover its ID with the current-user settings list), send the iCalendar text in
+        `value`, or send an empty string to clear it. A one-time window without an end or duration
+        stays active from its start until cleared or changed. Recurring windows require a positive
+        duration. GVMD validates the value.
       requestBody:
         required: true
         content:

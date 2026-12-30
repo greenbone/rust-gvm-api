@@ -2,6 +2,17 @@
 // Copyright (C) 2026 Greenbone AG
 use super::super::*;
 
+fn map_task_launch_error(error: GvmError) -> GatewayError {
+    if error.server_error_kind() == Some(gvm_gmp::GmpServerErrorKind::MaintenanceWindowActive) {
+        GatewayError::MaintenanceWindowActive(
+            "GVMD blocked the task start or resume because a maintenance window is active."
+                .to_string(),
+        )
+    } else {
+        map_gvm_error(error)
+    }
+}
+
 #[async_trait]
 impl TaskPort for GvmdAdapter {
     async fn list_tasks(
@@ -291,10 +302,11 @@ impl TaskPort for GvmdAdapter {
 
     async fn start_task(&self, session_token: &str, id: &str) -> Result<TaskAction, GatewayError> {
         let parsed = self
-            .execute_with_session(
+            .execute_with_session_mapped(
                 session_token,
                 "tasks.start",
                 StartTaskRequest::new(parse_entity_id(id)?),
+                map_task_launch_error,
             )
             .await?;
         let report_id = parsed.report_id.map(|id| id.to_string()).ok_or_else(|| {
@@ -315,10 +327,11 @@ impl TaskPort for GvmdAdapter {
 
     async fn resume_task(&self, session_token: &str, id: &str) -> Result<TaskAction, GatewayError> {
         let parsed = self
-            .execute_with_session(
+            .execute_with_session_mapped(
                 session_token,
                 "tasks.resume",
                 ResumeTaskRequest::new(parse_entity_id(id)?),
+                map_task_launch_error,
             )
             .await?;
         let report_id = parsed.report_id.map(|id| id.to_string()).ok_or_else(|| {
@@ -519,10 +532,11 @@ impl TaskPort for GvmdAdapter {
         // Enforce the audit discriminator before acting on the resource.
         self.get_audit(session_token, id).await?;
         let parsed = self
-            .execute_with_session(
+            .execute_with_session_mapped(
                 session_token,
                 "audits.start",
                 StartAuditRequest::new(parse_entity_id(id)?),
+                map_task_launch_error,
             )
             .await?;
         let report_id = parsed.report_id.map(|id| id.to_string()).ok_or_else(|| {
@@ -549,10 +563,11 @@ impl TaskPort for GvmdAdapter {
     ) -> Result<TaskAction, GatewayError> {
         self.get_audit(session_token, id).await?;
         let parsed = self
-            .execute_with_session(
+            .execute_with_session_mapped(
                 session_token,
                 "audits.resume",
                 ResumeAuditRequest::new(parse_entity_id(id)?),
+                map_task_launch_error,
             )
             .await?;
         let report_id = parsed.report_id.map(|id| id.to_string()).ok_or_else(|| {

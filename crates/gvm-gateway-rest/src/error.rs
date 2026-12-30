@@ -208,7 +208,9 @@ fn status_for_gateway_error(error: &GatewayError) -> StatusCode {
         GatewayError::ServiceUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
         GatewayError::NotImplemented(_) => StatusCode::NOT_IMPLEMENTED,
         GatewayError::NotFound(_) => StatusCode::NOT_FOUND,
-        GatewayError::InvalidInput(_) => StatusCode::BAD_REQUEST,
+        GatewayError::InvalidInput(_) | GatewayError::MaintenanceWindowActive(_) => {
+            StatusCode::BAD_REQUEST
+        }
         GatewayError::Unauthorized(_)
         | GatewayError::SessionExpired(_)
         | GatewayError::SessionInvalidated(_) => StatusCode::UNAUTHORIZED,
@@ -260,6 +262,7 @@ fn title_for_code(code: GatewayErrorCode) -> &'static str {
         GatewayErrorCode::NotImplemented => "Not Implemented",
         GatewayErrorCode::NotFound => "Not Found",
         GatewayErrorCode::BadRequest => "Bad Request",
+        GatewayErrorCode::MaintenanceWindowActive => "Maintenance Window Active",
         GatewayErrorCode::Unauthorized => "Unauthorized",
         GatewayErrorCode::SessionExpired => "Session Expired",
         GatewayErrorCode::SessionInvalidated => "Session Invalidated",

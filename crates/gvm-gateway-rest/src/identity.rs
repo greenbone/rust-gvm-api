@@ -1845,7 +1845,7 @@ pub(crate) fn update_user_setting_docs(op: TransformOperation<'_>) -> TransformO
         "modifyUserSetting",
         "User Settings",
         "Update one current-user setting",
-        "Updates one current-user setting by ID.",
+        "Updates one current-user setting by ID. For the Maintenance Window setting (discover its ID with the current-user settings list), send the iCalendar text in `value`, or send an empty string to clear it. A one-time window without an end or duration stays active from its start until cleared or changed. Recurring windows require a positive duration. GVMD validates the value.",
     )
     .input::<(Path<ResourceIdPathDoc>, Json<ModifyUserSettingDoc>)>()
     .response_with::<200, Json<UserSettingResponse>, _>(ok_json("User setting updated"));
