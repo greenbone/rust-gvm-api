@@ -169,6 +169,12 @@ paths:
           $ref: "./common.yaml#/components/responses/NotFound"
         "409":
           $ref: "./common.yaml#/components/responses/Conflict"
+        "503":
+          description: The backend reports that Scan Cluster is not configured correctly for this task
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
         "504":
           $ref: "./common.yaml#/components/responses/GatewayTimeout"
 

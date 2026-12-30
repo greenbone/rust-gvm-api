@@ -36,6 +36,51 @@ open_string_enum! {
         OpenVas => "OpenVAS",
         Cve => "CVE",
         Osp => "OSP",
+        ScanClusterOpenVasd => "12",
+    }
+}
+
+/// Public identity metadata for one scanner component.
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[schemars(rename = "ScannerComponentInfo")]
+struct ScannerComponentInfoResponse {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    version: Option<String>,
+}
+
+impl From<gvm_gateway_domain::ScannerComponentInfo> for ScannerComponentInfoResponse {
+    fn from(value: gvm_gateway_domain::ScannerComponentInfo) -> Self {
+        Self {
+            name: value.name,
+            version: value.version,
+        }
+    }
+}
+
+/// Public scanner details. Scanner parameters and their defaults are not exposed.
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[schemars(rename = "ScannerInfo")]
+struct ScannerInfoResponse {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scanner: Option<ScannerComponentInfoResponse>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    daemon: Option<ScannerComponentInfoResponse>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    protocol: Option<ScannerComponentInfoResponse>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
+}
+
+impl From<gvm_gateway_domain::ScannerInfo> for ScannerInfoResponse {
+    fn from(value: gvm_gateway_domain::ScannerInfo) -> Self {
+        Self {
+            scanner: value.scanner.map(Into::into),
+            daemon: value.daemon.map(Into::into),
+            protocol: value.protocol.map(Into::into),
+            description: value.description,
+        }
     }
 }
 
@@ -51,8 +96,15 @@ pub(crate) struct ScannerResponse {
     host: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     port: Option<u32>,
+    /// The known value `12` denotes the predefined Scan Cluster OpenVASD scanner.
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     scanner_type: Option<ScannerType>,
+    /// Whether a required scanner feature is disabled, if reported by the backend.
+    /// Omission does not establish availability.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    disabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    info: Option<ScannerInfoResponse>,
     #[serde(skip_serializing_if = "Option::is_none")]
     credential: Option<ResourceRefResponse>,
     #[serde(rename = "caPub", skip_serializing_if = "Option::is_none")]
@@ -71,6 +123,8 @@ impl From<gvm_gateway_domain::Scanner> for ScannerResponse {
             host: s.host,
             port: s.port,
             scanner_type: s.scanner_type.as_deref().map(ScannerType::parse),
+            disabled: s.disabled,
+            info: s.info.map(Into::into),
             credential: s.credential.map(ResourceRefResponse::from),
             ca_pub: s.ca_pub,
             in_use: s.in_use,

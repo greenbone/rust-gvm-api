@@ -306,7 +306,17 @@ impl TaskPort for GvmdAdapter {
                 session_token,
                 "tasks.start",
                 StartTaskRequest::new(parse_entity_id(id)?),
-                map_task_launch_error,
+                |error| {
+                    if error.server_error_kind()
+                        == Some(gvm_gmp::GmpServerErrorKind::ScanClusterNotConfigured)
+                    {
+                        GatewayError::ServiceUnavailable(
+                            "Scan Cluster is not configured correctly for this task.".to_string(),
+                        )
+                    } else {
+                        map_task_launch_error(error)
+                    }
+                },
             )
             .await?;
         let report_id = parsed.report_id.map(|id| id.to_string()).ok_or_else(|| {

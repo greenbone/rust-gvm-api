@@ -7,6 +7,34 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Pagination, ResourceRef};
 
+/// Public identity metadata from a detailed scanner response.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ScannerInfo {
+    /// Scanner software identity.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scanner: Option<ScannerComponentInfo>,
+    /// Daemon software identity.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub daemon: Option<ScannerComponentInfo>,
+    /// Protocol identity.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<ScannerComponentInfo>,
+    /// Backend-provided scanner description.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// Name and version of a scanner component.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ScannerComponentInfo {
+    /// Component name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Component version.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
 /// Domain scanner representation.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Scanner {
@@ -23,9 +51,15 @@ pub struct Scanner {
     /// Scanner port.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub port: Option<u32>,
-    /// Scanner type (e.g. "OpenVAS", "CVE", "OSP").
+    /// Open scanner type (e.g. "OpenVAS", "CVE", "OSP", "12").
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub scanner_type: Option<String>,
+    /// Whether a required scanner feature is disabled, if reported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disabled: Option<bool>,
+    /// Public scanner metadata, when available.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub info: Option<ScannerInfo>,
     /// Credential associated with the scanner.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub credential: Option<ResourceRef>,

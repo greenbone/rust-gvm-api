@@ -15,6 +15,8 @@ fn scanner_response_preserves_unknown_type() {
         host: None,
         port: None,
         scanner_type: Some("Sensor".to_string()),
+        disabled: None,
+        info: None,
         credential: None,
         ca_pub: None,
         in_use: false,
@@ -36,6 +38,8 @@ fn scanner_response_preserves_typed_metadata_fields() {
         host: Some("127.0.0.1".to_string()),
         port: Some(9390),
         scanner_type: Some("OSP".to_string()),
+        disabled: None,
+        info: None,
         credential: Some(ResourceRef {
             id: "11111111-1111-1111-1111-111111111111".to_string(),
             name: Some("Scanner Credential".to_string()),
