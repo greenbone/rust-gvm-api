@@ -645,3 +645,79 @@ async fn target_source_invalid_writes_fail_before_dispatch() {
     }
     harness.shutdown().await;
 }
+
+#[tokio::test]
+async fn target_host_limits_remain_backend_authoritative() {
+    use gvm_mock_server::{Fault, FaultKind, GmpVersion, MockGmpServer, ServerMode};
+    // Model a deployment with a cap below this valid three-host range.
+    // Copy uses create_target on the wire and can fail for a legacy target.
+    const DETAIL: &str = "Host specification exceeds maximum number of hosts";
+    let server = MockGmpServer::builder()
+        .mode(ServerMode::Stateful)
+        .version(GmpVersion::V22_7)
+        .unix_socket_auto()
+        .inject_fault(Fault::on_command(
+            "create_target",
+            FaultKind::ErrorStatus {
+                code: 400,
+                message: DETAIL.into(),
+            },
+        ))
+        .inject_fault(Fault::on_command(
+            "modify_target",
+            FaultKind::ErrorStatus {
+                code: 400,
+                message: DETAIL.into(),
+            },
+        ))
+        .build()
+        .await
+        .unwrap();
+    let harness = common::specialized_target_harness_from_server(server).await;
+    let id = "123e4567-e89b-12d3-a456-426614174010";
+    let range = "192.0.2.1-192.0.2.3";
+    for (method, path, body, expected_command) in [
+        (
+            reqwest::Method::POST,
+            "/targets".into(),
+            Some(serde_json::json!({"name":"oversized","hosts":[range]})),
+            "create_target",
+        ),
+        (
+            reqwest::Method::PUT,
+            format!("/targets/{id}"),
+            Some(serde_json::json!({"hosts":["192.0.2.4"],"excludeHosts":[range]})),
+            "modify_target",
+        ),
+        (
+            reqwest::Method::POST,
+            format!("/targets/{id}/clone"),
+            None,
+            "create_target",
+        ),
+    ] {
+        harness.server.clear_history();
+        let mut request = harness
+            .client
+            .request(method, harness.url(&format!("/gvm/public/v1{path}")))
+            .bearer_auth(&harness.token);
+        if let Some(body) = body {
+            request = request.json(&body);
+        }
+        let response = request.send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path}");
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
+        assert!(!response.headers().contains_key("location"));
+        let problem: serde_json::Value = response.json().await.unwrap();
+        assert_eq!(problem["code"], "bad_request");
+        assert_eq!(problem["detail"], DETAIL);
+        assert!(problem.get("id").is_none());
+        let history = harness.server.command_history();
+        assert_eq!(history.len(), 1, "no retry or success readback for {path}");
+        assert_eq!(history[0].command_name(), expected_command);
+    }
+    harness.shutdown().await;
+}
