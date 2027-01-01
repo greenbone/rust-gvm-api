@@ -5743,6 +5743,91 @@
         }
       ],
       "entrySha256": "9e4084dcafe262e0e645bb3303224761168044f25688ae193d2b982f91af4afe"
+    },
+    {
+      "sequence": 69,
+      "runId": 53080709896,
+      "runAttempt": 1,
+      "createdAt": "2027-01-01T03:13:28Z",
+      "comparisonFingerprint": "97058e1b4b0a766dc0fb5516b07038c3f789bf8b2c8afdd3c40c76ff58af0dc3",
+      "evidenceArtifactId": 18379086160,
+      "rawArtifactId": 18378493229,
+      "provenanceSha256": "7d0f29339e5f3cd3186fde47c7c56f79a85c59bd7d65d9eeb99a5e113729dca4",
+      "payloadSha256": "0d6e82d664ef2c8d21a1e6a607a4e0d026c02c1ed64597ce9846dbd30657091c",
+      "previousEntrySha256": "9e4084dcafe262e0e645bb3303224761168044f25688ae193d2b982f91af4afe",
+      "files": [
+        {
+          "path": "final/comparison.json",
+          "size": 10337,
+          "sha256": "c17994a3dd555a45913f18e7c2f9f1547d42d32d83feaf9d626346e54cfb2b02"
+        },
+        {
+          "path": "final/diagnostic-evidence.json",
+          "size": 281,
+          "sha256": "c5921cb783b1c60c47564819b1e91ef0a662fc25844bc3599772b7e52d8e6514"
+        },
+        {
+          "path": "final/fault-mappings.json",
+          "size": 1040,
+          "sha256": "2b4a86021a751215ae87c6a1ade1d04ec55d0d07bebea40fe38cd84802d20dd2"
+        },
+        {
+          "path": "final/provenance.json",
+          "size": 3536,
+          "sha256": "7d0f29339e5f3cd3186fde47c7c56f79a85c59bd7d65d9eeb99a5e113729dca4"
+        },
+        {
+          "path": "final/run-evidence.json",
+          "size": 783,
+          "sha256": "79cd003cdede71d80f0f207e2c46941bd8fa3731f20662d20a19169a614a3faa"
+        },
+        {
+          "path": "raw/cargo.log",
+          "size": 16562,
+          "sha256": "f3d8cf2b81e6c9c1dd0c2ac2d292a0956ce01633498bf00639604284bfb5c25a"
+        },
+        {
+          "path": "raw/compose-ps.txt",
+          "size": 4477,
+          "sha256": "2cc141481c962c3ff0140c611a41917c332576788807a2c8546d5b2890cde9ff"
+        },
+        {
+          "path": "raw/compose.log",
+          "size": 894715,
+          "sha256": "7252d8903677b4c84f0ed2427fe8ba297ebe7f56a1bdc9c14cbc95ab590bbdd4"
+        },
+        {
+          "path": "raw/faults.log",
+          "size": 7232,
+          "sha256": "3e0db580ee777b7d6b9013ccae0021ba7604f29ab277d6815416d1b52fd18fcf"
+        },
+        {
+          "path": "raw/feed-resolution.json",
+          "size": 1354,
+          "sha256": "5ed9d85e9c0f69ac409caefc32d776b70fe7fee91d8c984c1a1eca76fa214ca3"
+        },
+        {
+          "path": "raw/feed-resolution.json.compose.env",
+          "size": 856,
+          "sha256": "38c0c3cb2e0e69085d03de945e4ab1e6dbd194240d6e0318a5f9d58ed4b5df9c"
+        },
+        {
+          "path": "raw/provenance.json",
+          "size": 3536,
+          "sha256": "7d0f29339e5f3cd3186fde47c7c56f79a85c59bd7d65d9eeb99a5e113729dca4"
+        },
+        {
+          "path": "raw/runner-container-runtime.txt",
+          "size": 800,
+          "sha256": "9ad1d4556428cf1f946bc5d91d65f590b08b8282a830075606b0576fc629aa17"
+        },
+        {
+          "path": "raw/running-services.txt",
+          "size": 104,
+          "sha256": "b1c34cd9817648675f9e3056a9bd3c5ba0f2138e122ffb2eb24fcd5f1b50fda7"
+        }
+      ],
+      "entrySha256": "b309ac6eae6a7166008cd9411d1fd4857d06003f5207f0c5480ecb239aa7ba85"
     }
   ]
 }
